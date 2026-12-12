@@ -9,6 +9,7 @@ use App\Filament\Resources\ClientResource\Pages\ListClients;
 use App\Mail\ContactClient;
 use App\Models\Client;
 use App\Models\Invoice;
+use App\Models\Position;
 use App\Models\Project;
 use App\Models\User;
 use Filament\Actions\CreateAction;
@@ -66,6 +67,33 @@ class ClientResourceTest extends TestCase
                 'fi-wi-stats-overview-stat-label', __('netRevenue'),
                 'fi-wi-stats-overview-stat-value',
                 '<span style="font-family: var(--font-family-mono), monospace">' . e(Number::currency(1234.5, 'eur')),
+            ]);
+    }
+
+    #[Test]
+    public function it_shows_the_working_time_account_on_the_edit_page(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $client = Client::factory()->create();
+        $project = Project::factory()->create(['client_id' => $client->id]);
+        $paid = Invoice::factory()->create([
+            'project_id' => $project->id,
+            'invoiced_at' => '2026-01-01',
+            'paid_at' => '2026-01-11',
+        ]);
+        $unpaid = Invoice::factory()->waiting()->create(['project_id' => $project->id]);
+        Position::factory()->for($paid)->create([
+            'started_at' => '2026-01-01 09:00:00', 'finished_at' => '2026-01-01 12:00:00', 'pause_duration' => 0,
+        ]);
+        Position::factory()->for($unpaid)->create([
+            'started_at' => '2026-01-02 09:00:00', 'finished_at' => '2026-01-02 11:30:00', 'pause_duration' => 0,
+        ]);
+
+        Livewire::test(EditClient::class, ['record' => $client->getKey()])
+            ->assertSeeInOrder([
+                __('workingTimeAccount'),
+                Number::format(5.5, maxPrecision: 1) . ' ' . trans_choice('hour', 5.5),
+                __('daysToPayment', ['days' => Number::format(10, 1)]),
             ]);
     }
 

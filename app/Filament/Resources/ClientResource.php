@@ -67,15 +67,15 @@ class ClientResource extends Resource
     public static function form(Schema $schema): Schema
     {
         return $schema
-            ->columns(['lg' => 1, '2xl' => 10]) // Override the page's default of 2 columns from lg on
+            ->columns(['lg' => 1, '2xl' => 12]) // Override the page's default of 2 columns from lg on
             ->components([
                 Section::make()
-                    ->columnSpan(['2xl' => 8])
+                    ->columnSpan(['2xl' => 9])
                     ->schema(self::formFields(false)),
                 Grid::make()
                     ->hidden(fn(?Client $record) => !$record)
-                    ->columns(['sm' => 2, '2xl' => 1])
-                    ->columnSpan(['2xl' => 2])
+                    ->columns(['sm' => 2, 'xl' => 3, '2xl' => 1])
+                    ->columnSpan(['2xl' => 3])
                     ->schema(fn(?Client $record) => [
                         Stat::make(
                             ($count = $record?->projects()->count() ?? 0) . ' ' . trans_choice('project', $count),
@@ -94,6 +94,15 @@ class ClientResource extends Resource
                                     . e(trans_choice('year', 1)),
                                 )
                                 : null),
+                        // All hours ever worked, regardless of invoice state (unlike the paid-only hours in the table)
+                        Stat::make(
+                            __('workingTimeAccount'),
+                            Number::format($hours = $record?->projects->sum('hours') ?? 0, maxPrecision: 1)
+                            . ' ' . trans_choice('hour', $hours),
+                        )
+                            ->description(__('daysToPayment', [
+                                'days' => Number::format($record?->avg_payment_delay ?? 0, 1),
+                            ])),
                     ]),
             ]);
     }

@@ -58,6 +58,7 @@
     "dateAndDescription": "Datum und Beschreibung",
     "dateRange": "Zeitraum",
     "day": "Tag|Tage",
+    "daysToPayment": "Ø :days Tage bis zur Bezahlung",
     "daysWithoutWorkDuty": "Anzahl Tage ohne Arbeitspflicht",
     "decrease": "Rückgang",
     "deductibleNet": "Abzugsfähig (netto)",
@@ -311,6 +312,7 @@
     "workEquipmentDescription": "Arbeitsmittel (z.B. Bürobedarf, Porto, Fachliteratur, Schreibtischzubehör)",
     "workingDays": "Produktive Arbeitstage",
     "workingHours": "Arbeitszeit",
+    "workingTimeAccount": "Arbeitszeitkonto",
     "year": "Jahr|Jahre",
     "zip": "PLZ"
 }

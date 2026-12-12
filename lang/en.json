@@ -58,6 +58,7 @@
     "dateAndDescription": "Date and description",
     "dateRange": "Date range",
     "day": "Day|Days",
+    "daysToPayment": "Ø :days days until payment",
     "daysWithoutWorkDuty": "Days without work duty",
     "decrease": "decrease",
     "deductibleNet": "Deductible (net)",
@@ -311,6 +312,7 @@
     "workEquipmentDescription": "Work equipment (e.g. office supplies, postage, specialist literature)",
     "workingDays": "Working days",
     "workingHours": "Working hours",
+    "workingTimeAccount": "Working time account",
     "year": "Year|Years",
     "zip": "ZIP"
 }
