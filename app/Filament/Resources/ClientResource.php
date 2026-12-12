@@ -282,6 +282,8 @@ class ClientResource extends Resource
                 ->label(__('clientProvidesAPI'))
                 ->live()
                 ->dehydrated(false)
+                ->inline(false)
+                ->extraAttributes(['style' => 'margin-block: .375rem']) // Center vertically with neighbouring inputs
                 ->columnSpan($half),
             Section::make(__('api'))
                 ->visible(fn(Get $get): bool => (bool) $get('has_api'))
