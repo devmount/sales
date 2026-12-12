@@ -155,28 +155,7 @@ class ClientResource extends Resource
             ])
             ->recordActions(ActionGroup::make([
                 EditAction::make()->icon('tabler-edit'),
-                Action::make('kontaktieren')
-                    ->disabled(fn(Client $record) => !boolval($record->email))
-                    ->icon('tabler-mail')
-                    ->schema(fn(Client $record) => [
-                        TextInput::make('subject')
-                            ->label(__('subject'))
-                            ->required(),
-                        RichEditor::make('content')
-                            ->label(__('content'))
-                            ->required()
-                            ->default(__("email.template.contact.body", [
-                                'name' => $record->name,
-                                'sender' => Setting::get('name'),
-                            ])),
-                    ])
-                    ->action(function (Client $record, array $data) {
-                        Mail::to($record->email)->send(
-                            (new ContactClient(body: $data['content']))->subject($data['subject']),
-                        );
-                    })
-                    ->slideOver()
-                    ->modalWidth(Width::Large),
+                self::contactAction()->disabled(fn(Client $record) => !boolval($record->email)),
                 ReplicateAction::make()
                     ->icon('tabler-copy')
                     ->excludeAttributes(['api_config'])
@@ -237,6 +216,34 @@ class ClientResource extends Resource
     public static function getPluralModelLabel(): string
     {
         return trans_choice('client', 2);
+    }
+
+    /**
+     * Return an action to send an email to the client via a form in a slide over
+     */
+    public static function contactAction(): Action
+    {
+        return Action::make('kontaktieren')
+            ->icon('tabler-mail')
+            ->schema(fn(Client $record) => [
+                TextInput::make('subject')
+                    ->label(__('subject'))
+                    ->required(),
+                RichEditor::make('content')
+                    ->label(__('content'))
+                    ->required()
+                    ->default(__("email.template.contact.body", [
+                        'name' => $record->name,
+                        'sender' => Setting::get('name'),
+                    ])),
+            ])
+            ->action(function (Client $record, array $data) {
+                Mail::to($record->email)->send(
+                    (new ContactClient(body: $data['content']))->subject($data['subject']),
+                );
+            })
+            ->slideOver()
+            ->modalWidth(Width::Large);
     }
 
     /**

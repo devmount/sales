@@ -457,6 +457,31 @@ class ClientResourceTest extends TestCase
     }
 
     #[Test]
+    public function it_sends_a_contact_email_from_the_edit_page(): void
+    {
+        Mail::fake();
+        $this->actingAs(User::factory()->create());
+        $client = Client::factory()->create(['email' => 'client@example.test']);
+
+        Livewire::test(EditClient::class, ['record' => $client->getKey()])
+            ->assertActionVisible('kontaktieren')
+            ->callAction('kontaktieren', data: ['subject' => 'Hello', 'content' => '<p>Body</p>'])
+            ->assertHasNoFormErrors();
+
+        Mail::assertSent(ContactClient::class, fn(ContactClient $mail) => $mail->hasTo('client@example.test'));
+    }
+
+    #[Test]
+    public function it_hides_the_contact_header_action_for_clients_without_an_email(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $client = Client::factory()->create(['email' => null]);
+
+        Livewire::test(EditClient::class, ['record' => $client->getKey()])
+            ->assertActionHidden('kontaktieren');
+    }
+
+    #[Test]
     public function it_sends_a_contact_email_to_the_client(): void
     {
         Mail::fake();
