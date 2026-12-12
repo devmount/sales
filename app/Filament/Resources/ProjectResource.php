@@ -77,6 +77,14 @@ class ProjectResource extends Resource
                             . e($record?->scope > 0 ? Number::format($record->progress, 1) . ' %' : __('n/a')) . '</span>',
                         ))
                             ->description(Number::format($record?->hours ?? 0, 1) . ' / ' . $record?->scope_with_label),
+                        Stat::make(__('netRevenue'), new HtmlString(
+                            '<span style="font-family: var(--font-family-mono), monospace">'
+                            . e(Number::currency($record?->net ?? 0, 'eur')) . '</span>',
+                        ))
+                            // Compare with the quoted amount, omitted if nothing was estimated
+                            ->description($record?->estimated_net > 0
+                                ? __('ofEstimated', ['amount' => Number::currency($record->estimated_net, 'eur')])
+                                : null),
                     ]),
             ]);
     }

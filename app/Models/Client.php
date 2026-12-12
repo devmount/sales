@@ -112,16 +112,7 @@ class Client extends Model
      */
     protected function net(): Attribute
     {
-        $net = 0.0;
-        foreach ($this->projects as $project) {
-            foreach ($project->invoices as $invoice) {
-                if (!$invoice->paid_at || $invoice->transitory) {
-                    continue;
-                }
-                $net += $invoice->net;
-            }
-        }
-        return Attribute::make(fn(): float => $net);
+        return Attribute::make(fn(): float => (float) $this->projects->sum('net'));
     }
 
     /**

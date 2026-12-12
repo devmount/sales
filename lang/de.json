@@ -184,6 +184,7 @@
     "netUntaxable": "Netto (nicht steuerbar)",
     "noDataAvailable": "Keine Daten verfügbar",
     "numExhausted": ":n ausgeschöpft",
+    "ofEstimated": "von :amount geschätzt",
     "offtime": "Abwesenheit|Abwesenheiten",
     "otherInvoices": "Weitere Rechnungen dieses Kunden",
     "page": "Seite",
