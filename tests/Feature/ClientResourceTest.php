@@ -9,6 +9,7 @@ use App\Filament\Resources\ClientResource\Pages\ListClients;
 use App\Mail\ContactClient;
 use App\Models\Client;
 use App\Models\Invoice;
+use App\Models\Position;
 use App\Models\Project;
 use App\Models\User;
 use Filament\Actions\CreateAction;
@@ -67,6 +68,57 @@ class ClientResourceTest extends TestCase
                 'fi-wi-stats-overview-stat-value',
                 '<span style="font-family: var(--font-family-mono), monospace">' . e(Number::currency(1234.5, 'eur')),
             ]);
+    }
+
+    #[Test]
+    public function it_shows_the_working_time_account_on_the_edit_page(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $client = Client::factory()->create();
+        $project = Project::factory()->create(['client_id' => $client->id]);
+        $paid = Invoice::factory()->create([
+            'project_id' => $project->id,
+            'invoiced_at' => '2026-01-01',
+            'paid_at' => '2026-01-11',
+        ]);
+        $unpaid = Invoice::factory()->waiting()->create(['project_id' => $project->id]);
+        Position::factory()->for($paid)->create([
+            'started_at' => '2026-01-01 09:00:00', 'finished_at' => '2026-01-01 12:00:00', 'pause_duration' => 0,
+        ]);
+        Position::factory()->for($unpaid)->create([
+            'started_at' => '2026-01-02 09:00:00', 'finished_at' => '2026-01-02 11:30:00', 'pause_duration' => 0,
+        ]);
+
+        Livewire::test(EditClient::class, ['record' => $client->getKey()])
+            ->assertSeeInOrder([
+                __('workingTimeAccount'),
+                Number::format(5.5, maxPrecision: 1) . ' ' . trans_choice('hour', 5.5),
+                __('daysToPayment', ['days' => Number::format(10, 1)]),
+            ]);
+    }
+
+    #[Test]
+    public function it_shows_the_average_net_income_per_year_on_the_edit_page(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $client = Client::factory()->create();
+        $project = Project::factory()->create([
+            'client_id' => $client->id,
+            'start_at' => now()->subYears(2),
+            'due_at' => now(),
+        ]);
+        Invoice::factory()->finished()->project()->create([
+            'project_id' => $project->id,
+            'price' => 1000,
+            'discount' => 0,
+            'transitory' => false,
+        ]);
+
+        Livewire::test(EditClient::class, ['record' => $client->getKey()])
+            ->assertSeeHtml(
+                '<span style="font-family: var(--font-family-mono), monospace">' . Number::kiloEuro(500) . '</span> / '
+                . trans_choice('year', 1),
+            );
     }
 
     #[Test]
@@ -162,6 +214,7 @@ class ClientResourceTest extends TestCase
 
         Livewire::test(EditClient::class, ['record' => $client->getKey()])
             ->fillForm([
+                'has_api' => true,
                 'api_config.url' => 'https://api.example.com/entries',
                 'api_config.method' => 'POST',
                 'api_config.auth' => 'token',
@@ -185,7 +238,7 @@ class ClientResourceTest extends TestCase
         $client = Client::factory()->create();
 
         Livewire::test(EditClient::class, ['record' => $client->getKey()])
-            ->fillForm(['api_config.url' => 'https://api.example.com/entries', 'api_config.body' => ''])
+            ->fillForm(['has_api' => true, 'api_config.url' => 'https://api.example.com/entries', 'api_config.body' => ''])
             ->call('save')
             ->assertHasFormErrors(['api_config.body' => 'required']);
     }
@@ -197,7 +250,7 @@ class ClientResourceTest extends TestCase
         $client = Client::factory()->create();
 
         Livewire::test(EditClient::class, ['record' => $client->getKey()])
-            ->fillForm(['api_config.auth' => 'basic'])
+            ->fillForm(['has_api' => true, 'api_config.auth' => 'basic'])
             ->assertFormFieldVisible('api_config.username')
             ->assertFormFieldVisible('api_config.password')
             ->assertFormFieldHidden('api_config.token')
@@ -205,6 +258,30 @@ class ClientResourceTest extends TestCase
             ->fillForm(['api_config.auth' => 'login'])
             ->assertFormFieldVisible('api_config.login_url')
             ->assertFormFieldVisible('api_config.token_field');
+    }
+
+    #[Test]
+    public function it_toggles_the_api_section_off_by_default(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $client = Client::factory()->create();
+
+        Livewire::test(EditClient::class, ['record' => $client->getKey()])
+            ->assertFormSet(['has_api' => false])
+            ->assertFormFieldHidden('api_config.url')
+            ->fillForm(['has_api' => true])
+            ->assertFormFieldVisible('api_config.url');
+    }
+
+    #[Test]
+    public function it_toggles_the_api_section_on_if_an_api_url_is_set(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $client = Client::factory()->create(['api_config' => ['url' => 'https://api.example.com', 'body' => '{}']]);
+
+        Livewire::test(EditClient::class, ['record' => $client->getKey()])
+            ->assertFormSet(['has_api' => true])
+            ->assertFormFieldVisible('api_config.url');
     }
 
     #[Test]
@@ -229,6 +306,7 @@ class ClientResourceTest extends TestCase
 
         Livewire::test(EditClient::class, ['record' => $client->getKey()])
             ->fillForm([
+                'has_api' => true,
                 'api_config.url' => 'http://api.example.com/entries',
                 'api_config.auth' => 'login',
                 'api_config.login_url' => 'http://api.example.com/login',
@@ -376,6 +454,31 @@ class ClientResourceTest extends TestCase
         Livewire::test(ListClients::class)
             ->loadTable()
             ->assertActionEnabled(TestAction::make('kontaktieren')->table($client));
+    }
+
+    #[Test]
+    public function it_sends_a_contact_email_from_the_edit_page(): void
+    {
+        Mail::fake();
+        $this->actingAs(User::factory()->create());
+        $client = Client::factory()->create(['email' => 'client@example.test']);
+
+        Livewire::test(EditClient::class, ['record' => $client->getKey()])
+            ->assertActionVisible('kontaktieren')
+            ->callAction('kontaktieren', data: ['subject' => 'Hello', 'content' => '<p>Body</p>'])
+            ->assertHasNoFormErrors();
+
+        Mail::assertSent(ContactClient::class, fn(ContactClient $mail) => $mail->hasTo('client@example.test'));
+    }
+
+    #[Test]
+    public function it_hides_the_contact_header_action_for_clients_without_an_email(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $client = Client::factory()->create(['email' => null]);
+
+        Livewire::test(EditClient::class, ['record' => $client->getKey()])
+            ->assertActionHidden('kontaktieren');
     }
 
     #[Test]

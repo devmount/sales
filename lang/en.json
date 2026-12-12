@@ -38,6 +38,7 @@
     "clickToUpload": "Click to upload",
     "client": "Client|Clients",
     "client.name.hint": "Person or company title",
+    "clientProvidesAPI": "Client provides an API",
     "clientsHours": "Hours per client",
     "clientsRevenue": "Revenue per client",
     "clientsRevenueDistribution": "Revenue distribution per client",
@@ -57,6 +58,7 @@
     "dateAndDescription": "Date and description",
     "dateRange": "Date range",
     "day": "Day|Days",
+    "daysToPayment": "Ø :days days until payment",
     "daysWithoutWorkDuty": "Days without work duty",
     "decrease": "decrease",
     "deductibleNet": "Deductible (net)",
@@ -310,6 +312,7 @@
     "workEquipmentDescription": "Work equipment (e.g. office supplies, postage, specialist literature)",
     "workingDays": "Working days",
     "workingHours": "Working hours",
+    "workingTimeAccount": "Working time account",
     "year": "Year|Years",
     "zip": "ZIP"
 }

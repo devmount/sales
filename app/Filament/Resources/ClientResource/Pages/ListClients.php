@@ -16,7 +16,7 @@ class ListClients extends ListRecords
         return [
             CreateAction::make()
                 ->icon('tabler-plus')
-                ->schema(ClientResource::formFields(6, false))
+                ->schema(ClientResource::formFields(false))
                 ->slideOver()
                 ->modalWidth(Width::Large),
         ];

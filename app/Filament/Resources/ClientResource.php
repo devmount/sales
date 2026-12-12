@@ -24,10 +24,12 @@ use Filament\Forms\Components\RichEditor;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Filament\Support\Enums\FontFamily;
 use Filament\Support\Enums\Width;
@@ -65,15 +67,15 @@ class ClientResource extends Resource
     public static function form(Schema $schema): Schema
     {
         return $schema
-            ->columns(10)
+            ->columns(['lg' => 1, '2xl' => 12]) // Override the page's default of 2 columns from lg on
             ->components([
                 Section::make()
-                    ->columnSpan(['lg' => 8])
-                    ->schema(self::formFields(12, false)),
+                    ->columnSpan(['2xl' => 9])
+                    ->schema(self::formFields(false)),
                 Grid::make()
                     ->hidden(fn(?Client $record) => !$record)
-                    ->columns(1)
-                    ->columnSpan(['lg' => 2])
+                    ->columns(['sm' => 2, 'xl' => 3, '2xl' => 1])
+                    ->columnSpan(['2xl' => 3])
                     ->schema(fn(?Client $record) => [
                         Stat::make(
                             ($count = $record?->projects()->count() ?? 0) . ' ' . trans_choice('project', $count),
@@ -83,7 +85,24 @@ class ClientResource extends Resource
                         Stat::make(__('netRevenue'), new HtmlString(
                             '<span style="font-family: var(--font-family-mono), monospace">'
                             . e(Number::currency($record?->net ?? 0, 'eur')) . '</span>',
-                        )),
+                        ))
+                            // Average revenue per year, omitted if there is no project duration to divide by
+                            ->description($years > 0
+                                ? new HtmlString(
+                                    '<span style="font-family: var(--font-family-mono), monospace">'
+                                    . e(Number::kiloEuro($record->net / $years)) . '</span> / '
+                                    . e(trans_choice('year', 1)),
+                                )
+                                : null),
+                        // All hours ever worked, regardless of invoice state (unlike the paid-only hours in the table)
+                        Stat::make(
+                            __('workingTimeAccount'),
+                            Number::format($hours = $record?->projects->sum('hours') ?? 0, maxPrecision: 1)
+                            . ' ' . trans_choice('hour', $hours),
+                        )
+                            ->description(__('daysToPayment', [
+                                'days' => Number::format($record?->avg_payment_delay ?? 0, 1),
+                            ])),
                     ]),
             ]);
     }
@@ -136,32 +155,11 @@ class ClientResource extends Resource
             ])
             ->recordActions(ActionGroup::make([
                 EditAction::make()->icon('tabler-edit'),
-                Action::make('kontaktieren')
-                    ->disabled(fn(Client $record) => !boolval($record->email))
-                    ->icon('tabler-mail')
-                    ->schema(fn(Client $record) => [
-                        TextInput::make('subject')
-                            ->label(__('subject'))
-                            ->required(),
-                        RichEditor::make('content')
-                            ->label(__('content'))
-                            ->required()
-                            ->default(__("email.template.contact.body", [
-                                'name' => $record->name,
-                                'sender' => Setting::get('name'),
-                            ])),
-                    ])
-                    ->action(function (Client $record, array $data) {
-                        Mail::to($record->email)->send(
-                            (new ContactClient(body: $data['content']))->subject($data['subject']),
-                        );
-                    })
-                    ->slideOver()
-                    ->modalWidth(Width::Large),
+                self::contactAction()->disabled(fn(Client $record) => !boolval($record->email)),
                 ReplicateAction::make()
                     ->icon('tabler-copy')
                     ->excludeAttributes(['api_config'])
-                    ->schema(self::formFields(6, false))
+                    ->schema(self::formFields(false))
                     ->slideOver()
                     ->modalWidth(Width::Large),
                 DeleteAction::make()->icon('tabler-trash')->requiresConfirmation(),
@@ -175,7 +173,7 @@ class ClientResource extends Resource
             ->emptyStateActions([
                 CreateAction::make()
                     ->icon('tabler-plus')
-                    ->schema(self::formFields(6, false))
+                    ->schema(self::formFields(false))
                     ->slideOver()
                     ->modalWidth(Width::Large),
             ])
@@ -221,74 +219,102 @@ class ClientResource extends Resource
     }
 
     /**
-     * Return a list of components containing form fields
+     * Return an action to send an email to the client via a form in a slide over
      */
-    public static function formFields(int $columns = 12, bool $useSection = true): array
+    public static function contactAction(): Action
     {
-        $half = intval($columns / ($columns > 6 ? 2 : 1));
+        return Action::make('kontaktieren')
+            ->icon('tabler-mail')
+            ->schema(fn(Client $record) => [
+                TextInput::make('subject')
+                    ->label(__('subject'))
+                    ->required(),
+                RichEditor::make('content')
+                    ->label(__('content'))
+                    ->required()
+                    ->default(__("email.template.contact.body", [
+                        'name' => $record->name,
+                        'sender' => Setting::get('name'),
+                    ])),
+            ])
+            ->action(function (Client $record, array $data) {
+                Mail::to($record->email)->send(
+                    (new ContactClient(body: $data['content']))->subject($data['subject']),
+                );
+            })
+            ->slideOver()
+            ->modalWidth(Width::Large);
+    }
+
+    /**
+     * Return a list of components containing form fields
+     * Columns depend on the container width: 1 column, 2 from @sm on and 4 from @3xl on
+     */
+    public static function formFields(bool $useSection = true): array
+    {
+        $columns = ['@sm' => 2, '@3xl' => 4];
         $fields = [
             TextInput::make('name')
                 ->label(__('name'))
                 ->hint(__('client.name.hint'))
                 ->hintIcon('tabler-info-circle')
-                ->columnSpan($half)
+                ->columnSpan(['@sm' => 2])
                 ->required(),
             TextInput::make('short')
                 ->label(__('short'))
-                ->columnSpan($half / 2)
                 ->suffixIcon('tabler-letter-spacing'),
             ColorPicker::make('color')
                 ->label(__('color'))
-                ->columnSpan($half / 2)
                 ->suffixIcon('tabler-palette'),
             TextInput::make('address')
                 ->label(__('address'))
-                ->columnSpan($half),
+                ->columnSpan(['@sm' => 2]),
             Select::make('language')
                 ->label(__('language'))
-                ->columnSpan($half / 2)
                 ->suffixIcon('tabler-language')
                 ->options(LanguageCode::class)
                 ->required(),
             TextInput::make('vat_id')
                 ->label(__('vatId'))
-                ->suffixIcon('tabler-tax-euro')
-                ->columnSpan($half / 2),
+                ->suffixIcon('tabler-tax-euro'),
             TextInput::make('street')
-                ->label(__('street'))
-                ->columnSpan($half / 2),
+                ->label(__('street')),
             TextInput::make('zip')
-                ->label(__('zip'))
-                ->columnSpan($half / 2),
+                ->label(__('zip')),
             TextInput::make('city')
-                ->label(__('city'))
-                ->columnSpan($half / 2),
+                ->label(__('city')),
             TextInput::make('country')
-                ->label(__('country'))
-                ->columnSpan($half / 2),
+                ->label(__('country')),
             TextInput::make('email')
                 ->label(__('email'))
-                ->columnSpan($half / 2)
                 ->suffixIcon('tabler-mail')
                 ->email(),
             TextInput::make('phone')
                 ->label(__('phone'))
-                ->columnSpan($half / 2)
                 ->suffixIcon('tabler-phone')
                 ->tel(),
+            Toggle::make('has_api')
+                ->label(__('clientProvidesAPI'))
+                ->live()
+                ->dehydrated(false)
+                ->inline(false)
+                ->extraAttributes(['style' => 'margin-block: .375rem']) // Center vertically with neighbouring inputs
+                ->columnSpan(['@sm' => 2]),
             Section::make(__('api'))
+                ->visible(fn(Get $get): bool => (bool) $get('has_api'))
                 ->description(__('api.description'))
                 ->icon('tabler-api')
                 ->collapsible()
                 ->collapsed()
                 ->columnSpanFull()
-                ->columns(4)
+                ->gridContainer()
+                ->columns(['@sm' => 2, '@2xl' => 4])
                 ->schema(self::apiFields()),
         ];
 
         return $useSection
-            ? [Section::make()->columnSpan($columns)->schema($fields)->columns($columns)]
-            : [Grid::make()->columns($columns)->schema($fields)];
+            ? [Section::make()->columnSpanFull()->gridContainer()->schema($fields)->columns($columns)]
+            : [Grid::make()->gridContainer()->columns($columns)->schema($fields)];
     }
 
     /**
@@ -304,15 +330,16 @@ class ClientResource extends Resource
         return [
             TextInput::make('api_config.url')
                 ->label(__('url'))
+                // Hydrated after the toggle, so it can switch the toggle on if an url is configured
+                ->afterStateHydrated(fn(Set $set, ?string $state) => $set('has_api', filled($state)))
                 ->url()
                 ->startsWith(['https://'])
                 ->suffixIcon('tabler-world')
-                ->columnSpan(2),
+                ->columnSpan(['@sm' => 2]),
             Select::make('api_config.method')
                 ->label(__('method'))
                 ->options(['POST' => 'POST', 'PUT' => 'PUT', 'PATCH' => 'PATCH'])
-                ->placeholder('POST')
-                ->columnSpan(1),
+                ->placeholder('POST'),
             Select::make('api_config.auth')
                 ->label(__('authentication'))
                 ->options([
@@ -321,8 +348,7 @@ class ClientResource extends Resource
                     'login' => __('api.auth.login'),
                 ])
                 ->placeholder(__('api.auth.none'))
-                ->live()
-                ->columnSpan(1),
+                ->live(),
             TextInput::make('api_config.token')
                 ->label(__('token'))
                 ->password()
@@ -339,17 +365,17 @@ class ClientResource extends Resource
                 ->startsWith(['https://'])
                 ->required($required)
                 ->hidden($authIsNot('login'))
-                ->columnSpan(2),
+                ->columnSpan(['@sm' => 2]),
             TextInput::make('api_config.token_field')
                 ->label(__('tokenField'))
                 ->placeholder('token')
                 ->hidden($authIsNot('login'))
-                ->columnSpan(2),
+                ->columnSpan(['@sm' => 2]),
             TextInput::make('api_config.username')
                 ->label(__('username'))
                 ->required($required)
                 ->hidden($authIsNot('basic', 'login'))
-                ->columnSpan(2),
+                ->columnSpan(['@sm' => 2]),
             TextInput::make('api_config.password')
                 ->label(__('password'))
                 ->password()
@@ -359,7 +385,7 @@ class ClientResource extends Resource
                 ->placeholder(fn(?Client $record) => $stored($record, 'password') ? __('api.secret.keep') : null)
                 ->required(fn(Get $get, ?Client $record) => $required($get) && !$stored($record, 'password'))
                 ->hidden($authIsNot('basic', 'login'))
-                ->columnSpan(2),
+                ->columnSpan(['@sm' => 2]),
             Textarea::make('api_config.body')
                 ->label(__('requestBody'))
                 ->helperText(__('api.body.hint', [

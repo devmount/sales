@@ -38,6 +38,7 @@
     "clickToUpload": "Zum Hochladen klicken",
     "client": "Kunde|Kunden",
     "client.name.hint": "Person oder Firmentitel",
+    "clientProvidesAPI": "Kunde stellt eine API bereit",
     "clientsHours": "Stunden pro Kunde",
     "clientsRevenue": "Umsatz pro Kunde",
     "clientsRevenueDistribution": "Umsatzverteilung pro Kunde",
@@ -57,6 +58,7 @@
     "dateAndDescription": "Datum und Beschreibung",
     "dateRange": "Zeitraum",
     "day": "Tag|Tage",
+    "daysToPayment": "Ø :days Tage bis zur Bezahlung",
     "daysWithoutWorkDuty": "Anzahl Tage ohne Arbeitspflicht",
     "decrease": "Rückgang",
     "deductibleNet": "Abzugsfähig (netto)",
@@ -310,6 +312,7 @@
     "workEquipmentDescription": "Arbeitsmittel (z.B. Bürobedarf, Porto, Fachliteratur, Schreibtischzubehör)",
     "workingDays": "Produktive Arbeitstage",
     "workingHours": "Arbeitszeit",
+    "workingTimeAccount": "Arbeitszeitkonto",
     "year": "Jahr|Jahre",
     "zip": "PLZ"
 }
