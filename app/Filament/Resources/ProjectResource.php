@@ -39,6 +39,7 @@ use Filament\Tables\Table;
 use Filament\Widgets\StatsOverviewWidget\Stat;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\HtmlString;
+use Illuminate\Support\Number;
 use Illuminate\Database\Eloquent\Builder;
 
 class ProjectResource extends Resource
@@ -60,20 +61,22 @@ class ProjectResource extends Resource
     public static function form(Schema $schema): Schema
     {
         return $schema
-            ->columns(10)
+            ->columns(['lg' => 1, '2xl' => 12]) // Override the page's default of 2 columns from lg on
             ->components([
                 Section::make()
-                    ->columnSpan(['lg' => 8])
-                    ->schema(self::formFields(12, false)),
+                    ->columnSpan(['2xl' => 9])
+                    ->schema(self::formFields(false)),
                 Grid::make()
                     ->hidden(fn(?Project $record) => !$record)
-                    ->columns(1)
-                    ->columnSpan(['lg' => 2])
+                    ->columns(['sm' => 2, '2xl' => 1])
+                    ->columnSpan(['2xl' => 3])
                     ->schema(fn(?Project $record) => [
                         Stat::make(__('progress'), new HtmlString(
-                            '<span style="font-family: var(--font-family-mono), monospace">' . e($record?->progress_percent ?? '-') . '</span>',
+                            // Always show one decimal, as opposed to the project's progress_percent attribute
+                            '<span style="font-family: var(--font-family-mono), monospace">'
+                            . e($record?->scope > 0 ? Number::format($record->progress, 1) . ' %' : __('n/a')) . '</span>',
                         ))
-                            ->description($record?->hours . ' / ' . $record?->scope_with_label),
+                            ->description(Number::format($record?->hours ?? 0, 1) . ' / ' . $record?->scope_with_label),
                     ]),
             ]);
     }
@@ -145,7 +148,7 @@ class ProjectResource extends Resource
                             $record->start_at = Carbon::create($year)->format('Y-m-d');
                             $record->due_at = Carbon::create($year, 12, 31)->format('Y-m-d');
                         })
-                        ->schema(self::formFields(6, false))
+                        ->schema(self::formFields(false))
                         ->slideOver()
                         ->modalWidth(Width::Large),
                     Action::make('generate')
@@ -171,7 +174,7 @@ class ProjectResource extends Resource
             ->emptyStateActions([
                 CreateAction::make()
                     ->icon('tabler-plus')
-                    ->schema(self::formFields(6, false))
+                    ->schema(self::formFields(false))
                     ->slideOver()
                     ->modalWidth(Width::Large),
             ])
@@ -219,10 +222,11 @@ class ProjectResource extends Resource
 
     /**
      * Return a list of components containing form fields
+     * Columns depend on the container width: 1 column, 2 from @sm on and 4 from @3xl on
      */
-    public static function formFields(int $columns = 12, bool $useSection = true): array
+    public static function formFields(bool $useSection = true): array
     {
-        $half = intval($columns / ($columns > 6 ? 2 : 1));
+        $columns = ['@sm' => 2, '@3xl' => 4];
         $fields = [
             Select::make('client_id')
                 ->label(trans_choice('client', 1))
@@ -230,29 +234,27 @@ class ProjectResource extends Resource
                 ->searchable()
                 ->preload()
                 ->suffixIcon('tabler-users')
-                ->columnSpan($half)
+                ->columnSpan(['@sm' => 2])
                 ->live()
                 ->required(),
             DatePicker::make('start_at')
                 ->label(__('startAt'))
                 ->weekStartsOnMonday()
                 ->suffixIcon('tabler-calendar-plus')
-                ->required()
-                ->columnSpan($half / 2),
+                ->required(),
             DatePicker::make('due_at')
                 ->label(__('dueAt'))
                 ->weekStartsOnMonday()
-                ->suffixIcon('tabler-calendar-check')
-                ->columnSpan($half / 2),
+                ->suffixIcon('tabler-calendar-check'),
             TextInput::make('title')
                 ->label(__('title'))
-                ->columnSpan($half)
+                ->columnSpan(['@sm' => 2])
                 ->required(),
             Textarea::make('description')
                 ->label(__('description'))
                 ->autosize()
                 ->maxLength(65535)
-                ->columnSpan($half),
+                ->columnSpan(['@sm' => 2]),
             TextInput::make('scope')
                 ->label(__('scope'))
                 ->numeric()
@@ -260,39 +262,35 @@ class ProjectResource extends Resource
                 ->minValue(0.1)
                 ->suffix('h')
                 ->suffixIcon('tabler-clock-exclamation')
-                ->required()
-                ->columnSpan($half / 2),
+                ->required(),
             TextInput::make('price')
                 ->label(__('price'))
                 ->numeric()
                 ->step(0.01)
                 ->minValue(0.01)
                 ->suffixIcon('tabler-currency-euro')
-                ->columnSpan($half / 2)
                 ->required(),
             Select::make('pricing_unit')
                 ->label(__('pricingUnit'))
                 ->options(PricingUnit::class)
                 ->suffixIcon('tabler-clock-2')
-                ->columnSpan($half / 2)
                 ->placeholder('')
                 ->required(),
             Toggle::make('aborted')
                 ->label(__('aborted'))
                 ->inline(false)
-                ->columnSpan($half / 2),
+                ->extraAttributes(['style' => 'margin-block: .375rem']), // Center vertically with neighbouring inputs
             TextInput::make('api_reference')
                 ->label(__('apiReference'))
-                ->hint(__('apiReference.hint'))
-                ->hintIcon('tabler-info-circle')
+                ->helperText(__('apiReference.hint'))
                 ->suffixIcon('tabler-api')
                 ->hidden(fn(Get $get): bool => !Client::find($get('client_id'))?->api_config)
-                ->columnSpan($half),
+                ->columnSpan(['@sm' => 2]),
         ];
 
         return $useSection
-            ? [Section::make()->columnSpan($columns)->schema($fields)->columns($columns)]
-            : [Grid::make()->columns($columns)->schema($fields)];
+            ? [Section::make()->columnSpanFull()->gridContainer()->schema($fields)->columns($columns)]
+            : [Grid::make()->gridContainer()->columns($columns)->schema($fields)];
     }
 
 }

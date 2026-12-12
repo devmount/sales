@@ -125,8 +125,31 @@ class ProjectResourceTest extends TestCase
 
         Livewire::test(EditProject::class, ['record' => $project->getKey()])
             ->assertSee(__('progress'))
-            ->assertSeeHtml('<span style="font-family: var(--font-family-mono), monospace">' . e($project->progress_percent) . '</span>')
-            ->assertSee($project->hours . ' / ' . $project->scope_with_label);
+            ->assertSeeHtml('<span style="font-family: var(--font-family-mono), monospace">0,0 %</span>')
+            ->assertSee('0,0 / ' . $project->scope_with_label);
+    }
+
+    #[Test]
+    public function it_shows_not_available_progress_on_the_edit_page_for_projects_without_scope(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $project = Project::factory()->create(['scope' => 0]);
+
+        Livewire::test(EditProject::class, ['record' => $project->getKey()])
+            ->assertSeeHtml('<span style="font-family: var(--font-family-mono), monospace">' . e(__('n/a')) . '</span>');
+    }
+
+    #[Test]
+    public function it_groups_the_header_actions_in_a_dropdown(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $project = Project::factory()->create();
+
+        Livewire::test(EditProject::class, ['record' => $project->getKey()])
+            ->assertActionVisible('generate')
+            ->assertActionVisible('pdf')
+            ->assertActionVisible('delete')
+            ->assertSeeHtml('fi-dropdown');
     }
 
     #[Test]

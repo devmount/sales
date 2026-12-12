@@ -206,7 +206,7 @@ class ProjectsRelationManagerTest extends TestCase
     }
 
     #[Test]
-    public function it_uses_the_compact_form_layout_in_the_slide_over(): void
+    public function it_uses_the_container_based_form_layout_in_the_slide_over(): void
     {
         $this->actingAs(User::factory()->create());
         $client = Client::factory()->create();
@@ -220,7 +220,9 @@ class ProjectsRelationManagerTest extends TestCase
             ->assertSchemaComponentExists(
                 'pricing_unit',
                 checkComponentUsing: fn(Select $field): bool
-                => $field->getContainer()->getParentComponent()->getColumns('lg') === 6,
+                => $field->getContainer()->getParentComponent()->isGridContainer()
+                    && $field->getContainer()->getParentComponent()->getColumns('@sm') === 2
+                    && $field->getContainer()->getParentComponent()->getColumns('@3xl') === 4,
             );
     }
 }
