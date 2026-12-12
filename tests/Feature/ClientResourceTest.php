@@ -70,6 +70,30 @@ class ClientResourceTest extends TestCase
     }
 
     #[Test]
+    public function it_shows_the_average_net_income_per_year_on_the_edit_page(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $client = Client::factory()->create();
+        $project = Project::factory()->create([
+            'client_id' => $client->id,
+            'start_at' => now()->subYears(2),
+            'due_at' => now(),
+        ]);
+        Invoice::factory()->finished()->project()->create([
+            'project_id' => $project->id,
+            'price' => 1000,
+            'discount' => 0,
+            'transitory' => false,
+        ]);
+
+        Livewire::test(EditClient::class, ['record' => $client->getKey()])
+            ->assertSeeHtml(
+                '<span style="font-family: var(--font-family-mono), monospace">' . Number::kiloEuro(500) . '</span> / '
+                . trans_choice('year', 1),
+            );
+    }
+
+    #[Test]
     public function it_redirects_guests_away_from_the_client_list(): void
     {
         $this->get(ClientResource::getUrl('index'))->assertRedirect();

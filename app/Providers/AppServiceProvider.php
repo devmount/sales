@@ -41,6 +41,9 @@ class AppServiceProvider extends ServiceProvider
         // Set default locale for number helper
         Number::useLocale($this->app->getLocale());
 
+        // Format a value in thousands of euros with one decimal, e.g. 49,6 k€ (rounded half up, not ICU's half even)
+        Number::macro('kiloEuro', fn(float $value): string => Number::format(round($value / 1000, 1), 1) . ' k€');
+
         // Filament only saves valid data to models so the models can be unguarded safely
         Model::unguard();
 

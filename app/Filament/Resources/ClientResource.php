@@ -85,7 +85,15 @@ class ClientResource extends Resource
                         Stat::make(__('netRevenue'), new HtmlString(
                             '<span style="font-family: var(--font-family-mono), monospace">'
                             . e(Number::currency($record?->net ?? 0, 'eur')) . '</span>',
-                        )),
+                        ))
+                            // Average revenue per year, omitted if there is no project duration to divide by
+                            ->description($years > 0
+                                ? new HtmlString(
+                                    '<span style="font-family: var(--font-family-mono), monospace">'
+                                    . e(Number::kiloEuro($record->net / $years)) . '</span> / '
+                                    . e(trans_choice('year', 1)),
+                                )
+                                : null),
                     ]),
             ]);
     }
