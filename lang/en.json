@@ -38,6 +38,7 @@
     "clickToUpload": "Click to upload",
     "client": "Client|Clients",
     "client.name.hint": "Person or company title",
+    "clientProvidesAPI": "Client provides an API",
     "clientsHours": "Hours per client",
     "clientsRevenue": "Revenue per client",
     "clientsRevenueDistribution": "Revenue distribution per client",

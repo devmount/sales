@@ -162,6 +162,7 @@ class ClientResourceTest extends TestCase
 
         Livewire::test(EditClient::class, ['record' => $client->getKey()])
             ->fillForm([
+                'has_api' => true,
                 'api_config.url' => 'https://api.example.com/entries',
                 'api_config.method' => 'POST',
                 'api_config.auth' => 'token',
@@ -185,7 +186,7 @@ class ClientResourceTest extends TestCase
         $client = Client::factory()->create();
 
         Livewire::test(EditClient::class, ['record' => $client->getKey()])
-            ->fillForm(['api_config.url' => 'https://api.example.com/entries', 'api_config.body' => ''])
+            ->fillForm(['has_api' => true, 'api_config.url' => 'https://api.example.com/entries', 'api_config.body' => ''])
             ->call('save')
             ->assertHasFormErrors(['api_config.body' => 'required']);
     }
@@ -197,7 +198,7 @@ class ClientResourceTest extends TestCase
         $client = Client::factory()->create();
 
         Livewire::test(EditClient::class, ['record' => $client->getKey()])
-            ->fillForm(['api_config.auth' => 'basic'])
+            ->fillForm(['has_api' => true, 'api_config.auth' => 'basic'])
             ->assertFormFieldVisible('api_config.username')
             ->assertFormFieldVisible('api_config.password')
             ->assertFormFieldHidden('api_config.token')
@@ -205,6 +206,30 @@ class ClientResourceTest extends TestCase
             ->fillForm(['api_config.auth' => 'login'])
             ->assertFormFieldVisible('api_config.login_url')
             ->assertFormFieldVisible('api_config.token_field');
+    }
+
+    #[Test]
+    public function it_toggles_the_api_section_off_by_default(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $client = Client::factory()->create();
+
+        Livewire::test(EditClient::class, ['record' => $client->getKey()])
+            ->assertFormSet(['has_api' => false])
+            ->assertFormFieldHidden('api_config.url')
+            ->fillForm(['has_api' => true])
+            ->assertFormFieldVisible('api_config.url');
+    }
+
+    #[Test]
+    public function it_toggles_the_api_section_on_if_an_api_url_is_set(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $client = Client::factory()->create(['api_config' => ['url' => 'https://api.example.com', 'body' => '{}']]);
+
+        Livewire::test(EditClient::class, ['record' => $client->getKey()])
+            ->assertFormSet(['has_api' => true])
+            ->assertFormFieldVisible('api_config.url');
     }
 
     #[Test]
@@ -229,6 +254,7 @@ class ClientResourceTest extends TestCase
 
         Livewire::test(EditClient::class, ['record' => $client->getKey()])
             ->fillForm([
+                'has_api' => true,
                 'api_config.url' => 'http://api.example.com/entries',
                 'api_config.auth' => 'login',
                 'api_config.login_url' => 'http://api.example.com/login',

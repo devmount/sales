@@ -38,6 +38,7 @@
     "clickToUpload": "Zum Hochladen klicken",
     "client": "Kunde|Kunden",
     "client.name.hint": "Person oder Firmentitel",
+    "clientProvidesAPI": "Kunde stellt eine API bereit",
     "clientsHours": "Stunden pro Kunde",
     "clientsRevenue": "Umsatz pro Kunde",
     "clientsRevenueDistribution": "Umsatzverteilung pro Kunde",
