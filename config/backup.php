@@ -298,7 +298,7 @@ return [
      */
     'monitor_backups' => [
         [
-            'name' => env('APP_NAME', 'laravel-backup'),
+            'name' => env('APP_NAME', 'sales-backup'),
             'disks' => ['backups'],
             'health_checks' => [
                 // Backups are created on demand, so only remind if the newest one is older than a month
