@@ -101,12 +101,24 @@ class BackupsPageTest extends TestCase
 
         Livewire::test(Backups::class)
             ->callAction('create', arguments: ['type' => $type])
-            ->assertNotified(__('backupQueued'));
+            ->assertNotified(__('backupCreated'));
 
         Queue::assertPushed(
             CreateBackup::class,
             fn(CreateBackup $job) => $job->onlyDb === $onlyDb && $job->onlyFiles === $onlyFiles,
         );
+    }
+
+    #[Test]
+    public function it_notifies_about_a_failing_backup(): void
+    {
+        Artisan::shouldReceive('call')->once()->andReturn(1);
+        $this->withDumpBinary(true);
+        $this->actingAs(User::factory()->create());
+
+        Livewire::test(Backups::class)
+            ->callAction('create', arguments: ['type' => 'db-and-files'])
+            ->assertNotified(__('backupFailed'));
     }
 
     #[Test]

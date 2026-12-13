@@ -105,15 +105,15 @@ Configure these values in `.env`:
 
 - `BACKUP_ARCHIVE_PASSWORD`: password to encrypt the archives with AES-256 (strongly recommended, archives are unencrypted if empty)
 - `BACKUP_MAIL_TO`: recipient of failure notifications (falls back to `MAIL_FROM_ADDRESS`), successful backups don't send mails
-- `QUEUE_CONNECTION=database`: backups are created in a queued job to avoid request timeouts
+- `QUEUE_CONNECTION=sync`: backups created on the page run right away (a few seconds for small data). For large data, use `database` instead and process the queue regularly with `php artisan queue:work --stop-when-empty`.
 
-Queued jobs and the cleanup are run by Laravel's scheduler, so no permanent queue worker is needed. On production (e.g. shared hosting), add this cron job running every minute (the PHP binary path may differ on your host):
+A backup is created automatically every Monday and old backups are removed daily, both run by Laravel's scheduler at 03:00. On production (e.g. shared hosting), add this cron job running once a day at exactly that time (the PHP binary path may differ on your host):
 
 ```bash
-* * * * * cd /path/to/sales && php artisan schedule:run >> /dev/null 2>&1
+0 3 * * * cd /path/to/sales && php artisan schedule:run >> /dev/null 2>&1
 ```
 
-A new backup therefore appears in the list within about a minute. To restore a backup, unpack it (encrypted archives need a tool with AES support, e.g. `7z x backup.zip`), import the SQL dump from `db-dumps/` into the database and copy `private/` and `public/` back to `storage/app`.
+To restore a backup, unpack it (encrypted archives need a tool with AES support, e.g. `7z x backup.zip`), import the SQL dump from `db-dumps/` into the database and copy `private/` and `public/` back to `storage/app`.
 
 ## Development
 

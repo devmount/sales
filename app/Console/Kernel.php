@@ -12,10 +12,10 @@ class Kernel extends ConsoleKernel
      */
     protected function schedule(Schedule $schedule): void
     {
-        // Process queued jobs like backups without a permanent worker
-        $schedule->command('queue:work --stop-when-empty --timeout=300')->everyMinute()->withoutOverlapping(10);
+        // The cron job only runs the scheduler once a day at 03:00, so every task has to be due at that time
+        $schedule->command('backup:run')->weeklyOn(1, '03:00');
         // Remove old backups according to the cleanup strategy in config/backup.php
-        $schedule->command('backup:clean')->daily();
+        $schedule->command('backup:clean')->dailyAt('03:00');
     }
 
     /**

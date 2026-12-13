@@ -24,6 +24,7 @@ use Spatie\Backup\Helpers\Format;
 use Spatie\Backup\Tasks\Monitor\BackupDestinationStatus;
 use Spatie\Backup\Tasks\Monitor\BackupDestinationStatusFactory;
 use Symfony\Component\Process\ExecutableFinder;
+use Throwable;
 
 /**
  * Lists, creates, downloads and deletes backups of spatie/laravel-backup and shows their health
@@ -163,8 +164,18 @@ class Backups extends Page implements HasTable
             return;
         }
 
-        CreateBackup::dispatch(onlyDb: $type === 'only-db', onlyFiles: $type === 'only-files');
-        Notification::make()->title(__('backupQueued'))->success()->send();
+        // With the sync queue the backup runs right away, so failures have to be caught here
+        try {
+            CreateBackup::dispatch(onlyDb: $type === 'only-db', onlyFiles: $type === 'only-files');
+        } catch (Throwable $e) {
+            report($e);
+            Notification::make()->title(__('backupFailed'))->danger()->send();
+            return;
+        }
+        Notification::make()
+            ->title(config('queue.default') === 'sync' ? __('backupCreated') : __('backupQueued'))
+            ->success()
+            ->send();
     }
 
     /**
