@@ -64,6 +64,15 @@ To anonymize all personal data, run the following command:
 ddev artisan db:anonymize
 ```
 
+To manage backups from the command line (see [Backups](#backups)), run:
+
+```bash
+ddev artisan backup:run           # create a backup of database and files
+ddev artisan backup:run --only-db # or only the database (--only-files for only the files)
+ddev artisan backup:list          # list backups with their health status
+ddev artisan backup:clean         # remove old backups according to the cleanup strategy
+```
+
 ## External API
 
 Some clients require worked positions to be registered in their own systems. For those clients, you can configure an API in the _API_ section of the client form. The invoice action _Register positions_ then sends each position of an invoice as a separate HTTP request. The id returned by the API is stored on the position, so a position is never sent twice.
