@@ -99,7 +99,7 @@ The API configuration including credentials is stored encrypted with the `APP_KE
 
 ## Backups
 
-On the _Backups_ page, you can create, download and delete backups. A backup is a ZIP archive containing a complete SQL dump of the database (`db-dumps/`) and all files from `storage/app` (`private/` and `public/`, e.g. documents, expense bills and the logo). Backups are stored in `storage/app/backups`, old ones are removed daily according to the cleanup strategy in `config/backup.php`.
+On the _Backups_ page, you can create, download and delete backups. A backup is a ZIP archive containing a complete SQL dump of the database (`db-dumps/`) and all files from `storage/app` (`private/` and `public/`, e.g. documents, expense bills and the logo). Backups are stored in `storage/app/backups`, old ones are removed daily according to the cleanup strategy in `config/backup.php`. The page also shows whether backups are healthy: the newest backup isn't older than 30 days, the database dump binary is available and an archive password is set.
 
 Configure these values in `.env`:
 
