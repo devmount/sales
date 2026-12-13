@@ -19,6 +19,7 @@ use Filament\Support\Enums\FontFamily;
 use Filament\Support\Enums\Width;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Number;
 
@@ -30,6 +31,8 @@ class InvoicesRelationManager extends RelationManager
     {
         return $table
             ->recordTitle(trans_choice('invoice', 1))
+            // Eager load relations needed for the computed net, hours and total columns
+            ->modifyQueryUsing(fn(Builder $query) => $query->with('positions'))
             ->heading(trans_choice('invoice', 2))
             ->defaultSort('started_at', 'asc')
             ->columns([
