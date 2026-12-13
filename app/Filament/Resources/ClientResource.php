@@ -71,7 +71,7 @@ class ClientResource extends Resource
             ->components([
                 Section::make()
                     ->columnSpan(['2xl' => 9])
-                    ->schema(self::formFields(false)),
+                    ->schema(self::formFields()),
                 Grid::make()
                     ->hidden(fn(?Client $record) => !$record)
                     ->columns(['sm' => 2, 'xl' => 3, '2xl' => 1])
@@ -159,7 +159,7 @@ class ClientResource extends Resource
                 ReplicateAction::make()
                     ->icon('tabler-copy')
                     ->excludeAttributes(['api_config'])
-                    ->schema(self::formFields(false))
+                    ->schema(self::formFields())
                     ->slideOver()
                     ->modalWidth(Width::Large),
                 DeleteAction::make()->icon('tabler-trash')->requiresConfirmation(),
@@ -173,7 +173,7 @@ class ClientResource extends Resource
             ->emptyStateActions([
                 CreateAction::make()
                     ->icon('tabler-plus')
-                    ->schema(self::formFields(false))
+                    ->schema(self::formFields())
                     ->slideOver()
                     ->modalWidth(Width::Large),
             ])
@@ -251,7 +251,7 @@ class ClientResource extends Resource
      * Return a list of components containing form fields
      * Columns depend on the container width: 1 column, 2 from @sm on and 4 from @3xl on
      */
-    public static function formFields(bool $useSection = true): array
+    public static function formFields(): array
     {
         $columns = ['@sm' => 2, '@3xl' => 4];
         $fields = [
@@ -313,9 +313,7 @@ class ClientResource extends Resource
                 ->schema(self::apiFields()),
         ];
 
-        return $useSection
-            ? [Section::make()->columnSpanFull()->gridContainer()->schema($fields)->columns($columns)]
-            : [Grid::make()->gridContainer()->columns($columns)->schema($fields)];
+        return [Grid::make()->gridContainer()->columns($columns)->schema($fields)];
     }
 
     /**
