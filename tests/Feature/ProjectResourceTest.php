@@ -8,6 +8,7 @@ use App\Filament\Resources\ProjectResource\Pages\EditProject;
 use App\Filament\Resources\ProjectResource\Pages\ListProjects;
 use App\Models\Client;
 use App\Models\Document;
+use App\Models\Invoice;
 use App\Models\Project;
 use App\Models\Setting;
 use App\Models\User;
@@ -16,6 +17,8 @@ use Filament\Actions\DeleteAction;
 use Filament\Actions\Testing\TestAction;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Number;
+use Illuminate\Support\Str;
 use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
@@ -125,8 +128,62 @@ class ProjectResourceTest extends TestCase
 
         Livewire::test(EditProject::class, ['record' => $project->getKey()])
             ->assertSee(__('progress'))
-            ->assertSeeHtml('<span style="font-family: var(--font-family-mono), monospace">' . e($project->progress_percent) . '</span>')
-            ->assertSee($project->hours . ' / ' . $project->scope_with_label);
+            ->assertSeeHtml('<span style="font-family: var(--font-family-mono), monospace">0,0 %</span>')
+            ->assertSee('0,0 / ' . $project->scope_with_label);
+    }
+
+    #[Test]
+    public function it_shows_the_net_revenue_on_the_edit_page(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $project = Project::factory()->create(['pricing_unit' => PricingUnit::Project, 'price' => 5000]);
+        Invoice::factory()->finished()->project()->create([
+            'project_id' => $project->id,
+            'price' => 1234.5,
+            'discount' => 0,
+            'transitory' => false,
+        ]);
+
+        Livewire::test(EditProject::class, ['record' => $project->getKey()])
+            ->assertSeeHtmlInOrder([
+                'fi-wi-stats-overview-stat-label', __('netRevenue'),
+                'fi-wi-stats-overview-stat-value',
+                '<span style="font-family: var(--font-family-mono), monospace">' . e(Number::currency(1234.5, 'eur')),
+                e(__('ofEstimated', ['amount' => Number::currency(5000, 'eur')])),
+            ]);
+    }
+
+    #[Test]
+    public function it_omits_the_estimate_comparison_if_nothing_was_estimated(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $project = Project::factory()->create(['pricing_unit' => PricingUnit::Hour]);
+
+        Livewire::test(EditProject::class, ['record' => $project->getKey()])
+            ->assertDontSee(trim(Str::after(__('ofEstimated'), ':amount')));
+    }
+
+    #[Test]
+    public function it_shows_not_available_progress_on_the_edit_page_for_projects_without_scope(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $project = Project::factory()->create(['scope' => 0]);
+
+        Livewire::test(EditProject::class, ['record' => $project->getKey()])
+            ->assertSeeHtml('<span style="font-family: var(--font-family-mono), monospace">' . e(__('n/a')) . '</span>');
+    }
+
+    #[Test]
+    public function it_groups_the_header_actions_in_a_dropdown(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $project = Project::factory()->create();
+
+        Livewire::test(EditProject::class, ['record' => $project->getKey()])
+            ->assertActionVisible('generate')
+            ->assertActionVisible('pdf')
+            ->assertActionVisible('delete')
+            ->assertSeeHtml('fi-dropdown');
     }
 
     #[Test]

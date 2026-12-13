@@ -184,6 +184,7 @@
     "netUntaxable": "Net (untaxable)",
     "noDataAvailable": "No data available",
     "numExhausted": ":n exhausted",
+    "ofEstimated": "of :amount estimated",
     "offtime": "Time off|Times off",
     "otherInvoices": "Other invoices of this client",
     "page": "Page",

@@ -131,6 +131,16 @@ it('sums worked hours from its invoices', function () {
         ->and($project->hours_with_label)->toBe('5 ' . trans_choice('hour', 5));
 });
 
+it('sums net revenue from its paid, non-transitory invoices', function () {
+    $project = Project::factory()->create();
+    $attributes = ['project_id' => $project->id, 'price' => 1000, 'discount' => 0];
+    Invoice::factory()->finished()->project()->create([...$attributes, 'transitory' => false]);
+    Invoice::factory()->finished()->project()->create([...$attributes, 'transitory' => true]);
+    Invoice::factory()->waiting()->project()->create([...$attributes, 'transitory' => false]);
+
+    expect($project->net)->toBe(1000.0);
+});
+
 it('formats the scope with label', function () {
     $project = Project::factory()->create(['scope' => 50.5]);
 
