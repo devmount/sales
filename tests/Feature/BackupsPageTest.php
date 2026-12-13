@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Filament\Pages\Backups;
+use App\Livewire\BackupListRecords;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Queue;
@@ -74,6 +75,20 @@ class BackupsPageTest extends TestCase
         Livewire::test(Backups::class)->call('create', BackupType::ONLY_FILES->value);
 
         Queue::assertPushed(CreateBackupJob::class);
+    }
+
+    #[Test]
+    public function it_shows_icon_only_download_and_delete_actions(): void
+    {
+        $this->actingAs(User::factory()->create());
+
+        $component = Livewire::test(BackupListRecords::class)->instance();
+
+        // Guard against the plugin's equally named Livewire component being rendered instead
+        $this->assertInstanceOf(BackupListRecords::class, $component);
+        foreach ($component->getTable()->getRecordActions() as $action) {
+            $this->assertTrue($action->isIconButton(), "{$action->getName()} is not an icon button");
+        }
     }
 
     #[Test]

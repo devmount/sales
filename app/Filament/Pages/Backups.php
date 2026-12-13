@@ -9,9 +9,12 @@ use Symfony\Component\Process\ExecutableFinder;
 
 /**
  * Backup page of the plugin, checking for the database dump binary before queueing a backup that would fail anyway
+ * Uses an own view to adjust the table actions and button colors
  */
 class Backups extends BaseBackups
 {
+    protected string $view = 'filament.pages.backups';
+
     public function create(string $type = BackupType::DATABASE_AND_FILES->value): void
     {
         if ($type !== BackupType::ONLY_FILES->value && ($binary = self::missingDumpBinary())) {
