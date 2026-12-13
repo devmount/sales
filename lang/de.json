@@ -151,6 +151,8 @@
     "invoiceDates": "Rechnungsdaten",
     "invoiceDateSet": "Rechnungsdatum gesetzt",
     "invoiceDocumentGenerated": "Rechnungsdokument erstellt",
+    "invoiceDocumentsFailed": ":count Rechnungsdokument konnte nicht erstellt werden|:count Rechnungsdokumente konnten nicht erstellt werden",
+    "invoiceDocumentsGenerated": ":count Rechnungsdokument erstellt|:count Rechnungsdokumente erstellt",
     "invoiceIssued": "Rechnung gestellt",
     "invoiceNumber": "Rechnungsnummer",
     "invoicePaid": "Rechnung beglichen",

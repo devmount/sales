@@ -151,6 +151,8 @@
     "invoiceDates": "Invoice dates",
     "invoiceDateSet": "Invoice date set",
     "invoiceDocumentGenerated": "Invoice document generated",
+    "invoiceDocumentsFailed": ":count invoice document could not be generated|:count invoice documents could not be generated",
+    "invoiceDocumentsGenerated": ":count invoice document generated|:count invoice documents generated",
     "invoiceIssued": "Invoice issued",
     "invoiceNumber": "Invoice Number",
     "invoicePaid": "Invoice paid",

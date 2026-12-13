@@ -415,6 +415,27 @@ class InvoiceResourceTest extends TestCase
         $this->assertNotNull($paid->fresh()->paid_at);
     }
 
+    #[Test]
+    public function it_generates_documents_for_selected_invoices_via_bulk_action(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $invoices = Invoice::factory()->count(2)->create();
+
+        Livewire::test(ListInvoices::class, ['activeTab' => 'all'])
+            ->loadTable()
+            ->callTableBulkAction('bulkGenerate', $invoices)
+            ->assertNotified(trans_choice('invoiceDocumentsGenerated', 2));
+
+        foreach ($invoices as $invoice) {
+            $this->assertDatabaseHas('documents', [
+                'documentable_type' => Invoice::class,
+                'documentable_id' => $invoice->id,
+                'mime_type' => 'application/pdf',
+                'attachment_mime_type' => 'application/xml',
+            ]);
+        }
+    }
+
     protected function setUp(): void
     {
         parent::setUp();

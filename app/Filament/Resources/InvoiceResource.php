@@ -47,6 +47,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\HtmlString;
 use Illuminate\Support\Number;
 use Illuminate\View\ComponentAttributeBag;
+use Throwable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 
@@ -290,6 +291,26 @@ class InvoiceResource extends Resource
                             });
                             $action->successNotificationTitle(trans_choice('invoicesDuplicated', $records->count()));
                         })
+                        ->deselectRecordsAfterCompletion(),
+                    // Generate documents one by one, so a single failing invoice doesn't abort the others
+                    BulkAction::make('bulkGenerate')
+                        ->label(__('generateInvoiceDocument'))
+                        ->icon('tabler-file-plus')
+                        ->action(function (BulkAction $action, Collection $records) {
+                            $records->each(function (Invoice $record) use ($action) {
+                                try {
+                                    InvoiceService::generateDocuments($record);
+                                } catch (Throwable $e) {
+                                    report($e);
+                                    $action->reportBulkProcessingFailure(
+                                        'generation_failed',
+                                        message: fn(int $failureCount) => trans_choice('invoiceDocumentsFailed', $failureCount),
+                                    );
+                                }
+                            });
+                            $action->successNotificationTitle(trans_choice('invoiceDocumentsGenerated', $records->count()));
+                        })
+                        ->failureNotificationTitle(fn(int $successCount) => trans_choice('invoiceDocumentsGenerated', $successCount))
                         ->deselectRecordsAfterCompletion(),
                     DeleteBulkAction::make()->icon('tabler-trash')->label(__('filament-actions::delete.single.label')),
                 ])
