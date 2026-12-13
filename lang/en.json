@@ -29,6 +29,7 @@
     "averagePaymentDuration": "Average payment duration in days",
     "averageValuesPerYear": "Average values per year",
     "averageWorkingHours": "Working weeks count and average hours per working week",
+    "backupDumpBinaryMissing": "Database backup not possible: :binary was not found on the server.",
     "bank": "Credit Institution",
     "bic": "BIC",
     "bill": "Bill",
