@@ -190,17 +190,18 @@ class Backups extends Page implements HasTable
         );
 
         return [
-            Stat::make(__('healthy'), generate_icon_html(
-                $issues ? 'tabler-alert-triangle' : 'tabler-circle-check',
-                // Same height as the values of the other cards (text-3xl line height)
-                attributes: new ComponentAttributeBag([
-                    'style' => 'color: var(--' . ($issues ? 'danger' : 'success') . '-500); width: 2.25rem; height: 2.25rem',
-                ]),
-                size: IconSize::ExtraLarge,
-            ))
-                ->description(__('count') . ': ' . $destination->backups()->count()
-                    . ($issues ? ' · ' . trans_choice('backupIssues', $issues) : ''))
-                ->color($issues ? 'danger' : null),
+            Stat::make(
+                __('status') . ': ' . ($issues ? trans_choice('backupIssues', $issues) : __('healthy')),
+                generate_icon_html(
+                    $issues ? 'tabler-alert-triangle' : 'tabler-circle-check',
+                    // Same height as the values of the other cards (text-3xl line height)
+                    attributes: new ComponentAttributeBag([
+                        'style' => 'color: var(--' . ($issues ? 'danger' : 'success') . '-500); width: 2.25rem; height: 2.25rem',
+                    ]),
+                    size: IconSize::ExtraLarge,
+                ),
+            )
+                ->description(__('backupCount') . ': ' . $destination->backups()->count()),
             Stat::make(__('newestBackup'), $newest?->diffForHumans() ?? __('noBackups'))
                 ->description($newest?->isoFormat('LLL')),
             Stat::make(__('usedStorage'), $mono(Format::humanReadableSize($destination->usedStorage())))
