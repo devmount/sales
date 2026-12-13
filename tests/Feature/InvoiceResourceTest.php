@@ -455,6 +455,39 @@ class InvoiceResourceTest extends TestCase
         $this->assertEquals($sentInvoicedAt, $sent->fresh()->invoiced_at);
     }
 
+    #[Test]
+    public function it_marks_only_sent_invoices_as_paid_via_bulk_action(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $sent = Invoice::factory()->waiting()->count(2)->create();
+        $running = Invoice::factory()->active()->create();
+
+        Livewire::test(ListInvoices::class, ['activeTab' => 'all'])
+            ->loadTable()
+            ->callTableBulkAction('bulkPaid', [...$sent, $running], data: ['paid_at' => '2026-12-01'])
+            ->assertHasNoFormErrors()
+            ->assertNotified(trans_choice('invoicesPaid', 2));
+
+        foreach ($sent as $invoice) {
+            $this->assertSame('2026-12-01', $invoice->fresh()->paid_at->format('Y-m-d'));
+        }
+        $this->assertNull($running->fresh()->paid_at);
+    }
+
+    #[Test]
+    public function it_requires_a_payment_date_for_the_paid_bulk_action(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $sent = Invoice::factory()->waiting()->create();
+
+        Livewire::test(ListInvoices::class, ['activeTab' => 'all'])
+            ->loadTable()
+            ->callTableBulkAction('bulkPaid', [$sent], data: ['paid_at' => null])
+            ->assertHasFormErrors(['paid_at' => 'required']);
+
+        $this->assertNull($sent->fresh()->paid_at);
+    }
+
     protected function setUp(): void
     {
         parent::setUp();

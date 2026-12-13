@@ -333,6 +333,34 @@ class InvoiceResource extends Resource
                         })
                         ->failureNotificationTitle(fn(int $successCount) => trans_choice('invoicesIssued', $successCount))
                         ->deselectRecordsAfterCompletion(),
+                    // Set the entered payment date only for sent invoices, like the paid row action, and skip the others
+                    BulkAction::make('bulkPaid')
+                        ->label(__('invoicePaid'))
+                        ->icon('tabler-calendar-down')
+                        ->schema([
+                            DatePicker::make('paid_at')
+                                ->label(__('paidAt'))
+                                ->weekStartsOnMonday()
+                                ->suffixIcon('tabler-calendar-down')
+                                ->default(now())
+                                ->required(),
+                        ])
+                        ->action(function (BulkAction $action, Collection $records, array $data) {
+                            $records->each(function (Invoice $record) use ($action, $data) {
+                                if ($record->status !== InvoiceStatus::SENT) {
+                                    $action->reportBulkProcessingFailure(
+                                        'not_sent',
+                                        message: fn(int $failureCount) => trans_choice('invoicesSkippedNotSent', $failureCount),
+                                    );
+                                    return;
+                                }
+                                $record->paid_at = $data['paid_at'];
+                                $record->save();
+                            });
+                            $action->successNotificationTitle(trans_choice('invoicesPaid', $records->count()));
+                        })
+                        ->failureNotificationTitle(fn(int $successCount) => trans_choice('invoicesPaid', $successCount))
+                        ->deselectRecordsAfterCompletion(),
                     DeleteBulkAction::make()->icon('tabler-trash')->label(__('filament-actions::delete.single.label')),
                 ])
                 ->icon('tabler-dots-vertical'),
