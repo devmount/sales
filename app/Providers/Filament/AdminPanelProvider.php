@@ -18,6 +18,7 @@ use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Session\Middleware\AuthenticateSession;
 use Illuminate\Session\Middleware\StartSession;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
+use ShuvroRoy\FilamentSpatieLaravelBackup\FilamentSpatieLaravelBackupPlugin;
 
 class AdminPanelProvider extends PanelProvider
 {
@@ -54,6 +55,14 @@ class AdminPanelProvider extends PanelProvider
                 Authenticate::class,
             ])
             ->unsavedChangesAlerts()
-            ->profile(EditProfile::class, false);
+            ->profile(EditProfile::class, false)
+            // Backup page as top level navigation item after the settings, creation runs as queued job
+            ->plugin(
+                FilamentSpatieLaravelBackupPlugin::make()
+                    ->navigationGroup(null)
+                    ->navigationIcon('tabler-database-export')
+                    ->navigationSort(100)
+                    ->timeout(300),
+            );
     }
 }

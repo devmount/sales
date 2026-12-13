@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Models\User;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\DateTimePicker;
@@ -19,6 +20,7 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Filters\TernaryFilter;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\HtmlString;
 use Illuminate\Support\Number;
 use Illuminate\Support\ServiceProvider;
@@ -46,6 +48,11 @@ class AppServiceProvider extends ServiceProvider
 
         // Filament only saves valid data to models so the models can be unguarded safely
         Model::unguard();
+
+        // Every panel user may manage backups, access to the panel itself is restricted by User::canAccessPanel()
+        foreach (['create-backup', 'download-backup', 'delete-backup'] as $ability) {
+            Gate::define($ability, fn(User $user): bool => true);
+        }
 
         Action::configureUsing(function (Action $obj): void {
             $obj->iconSize(IconSize::Large);
