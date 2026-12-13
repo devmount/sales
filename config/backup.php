@@ -301,7 +301,8 @@ return [
             'name' => env('APP_NAME', 'laravel-backup'),
             'disks' => ['backups'],
             'health_checks' => [
-                MaximumAgeInDays::class => 1,
+                // Backups are created on demand, so only remind if the newest one is older than a month
+                MaximumAgeInDays::class => 30,
                 MaximumStorageInMegabytes::class => 5000,
             ],
         ],

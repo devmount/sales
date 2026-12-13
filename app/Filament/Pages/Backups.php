@@ -2,23 +2,159 @@
 
 namespace App\Filament\Pages;
 
+use App\Jobs\CreateBackup;
+use Filament\Actions\Action;
+use Filament\Infolists\Components\IconEntry;
+use Filament\Infolists\Components\TextEntry;
 use Filament\Notifications\Notification;
-use ShuvroRoy\FilamentSpatieLaravelBackup\Enums\BackupType;
-use ShuvroRoy\FilamentSpatieLaravelBackup\Pages\Backups as BaseBackups;
+use Filament\Pages\Page;
+use Filament\Schemas\Components\EmbeddedTable;
+use Filament\Schemas\Components\Section;
+use Filament\Schemas\Schema;
+use Filament\Support\Enums\Width;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Concerns\InteractsWithTable;
+use Filament\Tables\Contracts\HasTable;
+use Filament\Tables\Table;
+use Illuminate\Contracts\Support\Htmlable;
+use Illuminate\Support\Facades\Storage;
+use Spatie\Backup\BackupDestination\Backup;
+use Spatie\Backup\Config\MonitoredBackupsConfig;
+use Spatie\Backup\Helpers\Format;
+use Spatie\Backup\Tasks\Monitor\BackupDestinationStatus;
+use Spatie\Backup\Tasks\Monitor\BackupDestinationStatusFactory;
 use Symfony\Component\Process\ExecutableFinder;
 
 /**
- * Backup page of the plugin, checking for the database dump binary before queueing a backup that would fail anyway
- * Uses an own view to adjust the table actions and button colors
+ * Lists, creates, downloads and deletes backups of spatie/laravel-backup and shows their health
  */
-class Backups extends BaseBackups
+class Backups extends Page implements HasTable
 {
-    protected string $view = 'filament.pages.backups';
+    use InteractsWithTable;
 
-    public function create(string $type = BackupType::DATABASE_AND_FILES->value): void
+    protected static string|\BackedEnum|null $navigationIcon = 'tabler-database-export';
+    protected static ?int $navigationSort = 100;
+
+    private ?BackupDestinationStatus $status = null;
+
+    public static function getNavigationLabel(): string
     {
-        if ($type !== BackupType::ONLY_FILES->value && ($binary = self::missingDumpBinary())) {
-            $this->dispatch('close-modal', id: 'backup-option');
+        return __('backups');
+    }
+
+    public function getTitle(): string|Htmlable
+    {
+        return __('backups');
+    }
+
+    public function content(Schema $schema): Schema
+    {
+        return $schema->components([
+            Section::make()
+                ->columns(6)
+                ->schema([
+                    TextEntry::make('name')
+                        ->label(__('name'))
+                        ->state(fn() => $this->status()->backupDestination()->backupName()),
+                    TextEntry::make('disk')
+                        ->label(__('storage'))
+                        ->state(fn() => $this->status()->backupDestination()->diskName()),
+                    IconEntry::make('healthy')
+                        ->label(__('healthy'))
+                        ->state(fn() => empty($this->healthIssues()))
+                        ->boolean(),
+                    TextEntry::make('count')
+                        ->label(__('count'))
+                        ->state(fn() => $this->status()->backupDestination()->backups()->count()),
+                    TextEntry::make('newest')
+                        ->label(__('newestBackup'))
+                        ->state(fn() => $this->status()->backupDestination()->newestBackup()?->date()->diffForHumans()
+                            ?? __('noBackups')),
+                    TextEntry::make('usedStorage')
+                        ->label(__('usedStorage'))
+                        ->state(fn() => Format::humanReadableSize($this->status()->backupDestination()->usedStorage()))
+                        ->badge(),
+                    TextEntry::make('healthIssues')
+                        ->hiddenLabel()
+                        ->state(fn() => $this->healthIssues())
+                        ->listWithLineBreaks()
+                        ->bulleted()
+                        ->color('danger')
+                        ->visible(fn() => !empty($this->healthIssues()))
+                        ->columnSpanFull(),
+                ]),
+            EmbeddedTable::make(),
+        ]);
+    }
+
+    public function table(Table $table): Table
+    {
+        return $table
+            ->records(fn(): array => $this->status()->backupDestination()->backups()
+                ->mapWithKeys(fn(Backup $backup) => [$backup->path() => [
+                    'path' => $backup->path(),
+                    'disk' => $this->status()->backupDestination()->diskName(),
+                    'date' => $backup->date(),
+                    'size' => Format::humanReadableSize($backup->sizeInBytes()),
+                ]])
+                ->all())
+            ->columns([
+                TextColumn::make('path')->label(__('path')),
+                TextColumn::make('disk')->label(__('storage')),
+                TextColumn::make('date')->label(__('date'))->dateTime('j. F Y, H:i:s'),
+                TextColumn::make('size')->label(__('size'))->badge(),
+            ])
+            ->recordActions([
+                Action::make('download')
+                    ->label('')
+                    ->tooltip(__('downloadFiletype', ['type' => 'zip']))
+                    ->icon('tabler-download')
+                    ->action(fn(array $record) => Storage::disk($record['disk'])->download($record['path'])),
+                Action::make('delete')
+                    ->label('')
+                    ->tooltip(__('filament-actions::delete.single.label'))
+                    ->icon('tabler-trash')
+                    ->color('danger')
+                    ->requiresConfirmation()
+                    ->modalHeading(__('filament-actions::delete.single.label'))
+                    ->modalIcon('tabler-trash')
+                    ->action(function (array $record) {
+                        Storage::disk($record['disk'])->delete($record['path']);
+                        Notification::make()->title(__('backupDeleted'))->success()->send();
+                    }),
+            ])
+            ->emptyStateHeading(__('noBackups'))
+            ->emptyStateIcon('tabler-ban')
+            // Queued backups appear without reloading the page
+            ->poll('30s');
+    }
+
+    protected function getHeaderActions(): array
+    {
+        return [
+            Action::make('create')
+                ->label(__('createBackup'))
+                ->modalHeading(__('createBackup'))
+                ->modalWidth(Width::Large)
+                ->modalSubmitAction(false)
+                ->modalCancelAction(false)
+                ->modalFooterActions(fn(Action $action) => [
+                    $action->makeModalSubmitAction('onlyDb', ['type' => 'only-db'])->label(__('backupOnlyDb')),
+                    $action->makeModalSubmitAction('onlyFiles', ['type' => 'only-files'])->label(__('backupOnlyFiles')),
+                    $action->makeModalSubmitAction('dbAndFiles', ['type' => 'db-and-files'])
+                        ->label(__('backupDbAndFiles'))
+                        ->color('primary'),
+                ])
+                ->action(fn(array $arguments) => $this->create($arguments['type'] ?? 'db-and-files')),
+        ];
+    }
+
+    /**
+     * Queue a backup of the given type, unless the database dump binary needed for it is missing
+     */
+    public function create(string $type): void
+    {
+        if ($type !== 'only-files' && ($binary = self::missingDumpBinary())) {
             Notification::make()
                 ->title(__('backupDumpBinaryMissing', ['binary' => $binary]))
                 ->danger()
@@ -27,7 +163,36 @@ class Backups extends BaseBackups
             return;
         }
 
-        parent::create($type);
+        CreateBackup::dispatch(onlyDb: $type === 'only-db', onlyFiles: $type === 'only-files');
+        Notification::make()->title(__('backupQueued'))->success()->send();
+    }
+
+    /**
+     * Status of the backup destination with the health checks configured in config/backup.php, loaded once per request
+     */
+    public function status(): BackupDestinationStatus
+    {
+        return $this->status ??= BackupDestinationStatusFactory::createForMonitorConfig(
+            MonitoredBackupsConfig::fromArray(config('backup.monitor_backups')),
+        )->first();
+    }
+
+    /**
+     * Reasons why backups are unhealthy: failed spatie health checks, a missing dump binary or a missing password
+     */
+    public function healthIssues(): array
+    {
+        $status = $this->status();
+        $issues = $status->isHealthy()
+            ? []
+            : $status->getHealthCheckFailures()->map(fn($failure) => $failure->exception()->getMessage())->all();
+        if ($binary = self::missingDumpBinary()) {
+            $issues[] = __('backupDumpBinaryMissing', ['binary' => $binary]);
+        }
+        if (blank(config('backup.backup.password'))) {
+            $issues[] = __('backupPasswordMissing');
+        }
+        return $issues;
     }
 
     /**

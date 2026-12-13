@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "9c3f4377960ab253841662b6c213b1d9",
+    "content-hash": "a54227bd89ffcda92579c5c6d187b282",
     "packages": [
         {
             "name": "anourvalar/eloquent-serialize",
@@ -5584,84 +5584,6 @@
                 "source": "https://github.com/secondnetwork/blade-tabler-icons/tree/v3.50.0"
             },
             "time": "2026-11-03T12:18:33+00:00"
-        },
-        {
-            "name": "shuvroroy/filament-spatie-laravel-backup",
-            "version": "v4.2.1",
-            "source": {
-                "type": "git",
-                "url": "https://github.com/shuvroroy/filament-spatie-laravel-backup.git",
-                "reference": "0d98178f9c24850c96af72ac1920c5c1365b7935"
-            },
-            "dist": {
-                "type": "zip",
-                "url": "https://api.github.com/repos/shuvroroy/filament-spatie-laravel-backup/zipball/0d98178f9c24850c96af72ac1920c5c1365b7935",
-                "reference": "0d98178f9c24850c96af72ac1920c5c1365b7935",
-                "shasum": ""
-            },
-            "require": {
-                "filament/filament": "^4.0|^5.0",
-                "illuminate/contracts": "^12.0|^13.0",
-                "php": ">=8.2 <8.7",
-                "spatie/laravel-backup": "^9.0|^10.0",
-                "spatie/laravel-package-tools": "^1.9"
-            },
-            "require-dev": {
-                "larastan/larastan": "^3.0",
-                "laravel/pint": "^1.0",
-                "nunomaduro/collision": "^8.1.1",
-                "orchestra/testbench": "^10.0||^11.0",
-                "pestphp/pest": "^3.0||^4.0||^5.0",
-                "pestphp/pest-plugin-arch": "^3.0||^4.0||^5.0",
-                "pestphp/pest-plugin-laravel": "^3.0||^4.0||^5.0",
-                "phpstan/extension-installer": "^1.4",
-                "phpstan/phpstan": "^2.1",
-                "phpstan/phpstan-deprecation-rules": "^2.0",
-                "phpstan/phpstan-phpunit": "^2.0"
-            },
-            "type": "library",
-            "extra": {
-                "laravel": {
-                    "providers": [
-                        "ShuvroRoy\\FilamentSpatieLaravelBackup\\FilamentSpatieLaravelBackupServiceProvider"
-                    ]
-                }
-            },
-            "autoload": {
-                "psr-4": {
-                    "ShuvroRoy\\FilamentSpatieLaravelBackup\\": "src"
-                }
-            },
-            "notification-url": "https://packagist.org/downloads/",
-            "license": [
-                "MIT"
-            ],
-            "authors": [
-                {
-                    "name": "Shuvro Roy",
-                    "email": "shuvro.nsu.cse@gmail.com",
-                    "role": "Developer"
-                }
-            ],
-            "description": "This plugin is built on top of Spatie's Laravel-backup package",
-            "homepage": "https://github.com/shuvroroy/filament-spatie-laravel-backup",
-            "keywords": [
-                "filament",
-                "filament-spatie-laravel-backup",
-                "laravel-backup"
-            ],
-            "support": {
-                "issues": "https://github.com/shuvroroy/filament-spatie-laravel-backup/issues",
-                "source": "https://github.com/shuvroroy/filament-spatie-laravel-backup/tree/v4.2.1"
-            },
-            "funding": [
-                {
-                    "url": "https://www.buymeacoffee.com/shuvroroy",
-                    "type": "buy_me_a_coffee"
-                }
-            ],
-            "time": "2026-11-26T06:14:59+00:00",
-            "published-time": "2026-11-26T06:15:25+00:00"
         },
         {
             "name": "spatie/db-dumper",
