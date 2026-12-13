@@ -79,14 +79,14 @@ class EstimateResource extends Resource
                 ActionGroup::make([
                     EditAction::make()
                         ->icon('tabler-edit')
-                        ->schema(self::formFields(6, false))
+                        ->schema(self::formFields(false))
                         ->slideOver()
-                        ->modalWidth(Width::Large),
+                        ->modalWidth(Width::TwoExtraLarge),
                     ReplicateAction::make()
                         ->icon('tabler-copy')
-                        ->schema(self::formFields(6, false))
+                        ->schema(self::formFields(false))
                         ->slideOver()
-                        ->modalWidth(Width::Large),
+                        ->modalWidth(Width::TwoExtraLarge),
                     DeleteAction::make()->icon('tabler-trash')->requiresConfirmation(),
                 ])
                 ->icon('tabler-dots-vertical'),
@@ -100,9 +100,9 @@ class EstimateResource extends Resource
             ->emptyStateActions([
                 CreateAction::make()
                     ->icon('tabler-plus')
-                    ->schema(self::formFields(6, false))
+                    ->schema(self::formFields(false))
                     ->slideOver()
-                    ->modalWidth(Width::Large),
+                    ->modalWidth(Width::TwoExtraLarge),
             ])
             ->emptyStateIcon('tabler-ban')
             ->deferLoading();
@@ -137,9 +137,11 @@ class EstimateResource extends Resource
 
     /**
      * Return a list of components containing form fields
+     * Columns depend on the container width: 1 column, 2 from @sm on
      */
-    public static function formFields(int $columns = 12, bool $useSection = true): array
+    public static function formFields(bool $useSection = true): array
     {
+        $columns = ['@sm' => 2];
         $fields = [
             Select::make('project_id')
                 ->label(trans_choice('project', 1))
@@ -159,7 +161,6 @@ class EstimateResource extends Resource
                 ->maxLength(65535),
             TextInput::make('amount')
                 ->label(__('estimatedHours'))
-                ->columnSpan($columns / 2)
                 ->numeric()
                 ->step(0.1)
                 ->minValue(0.1)
@@ -168,7 +169,6 @@ class EstimateResource extends Resource
                 ->required(),
             TextInput::make('weight')
                 ->label(__('weight'))
-                ->columnSpan($columns / 2)
                 ->numeric()
                 ->step(1)
                 ->helperText(__('definesEstimateSorting'))
@@ -176,7 +176,7 @@ class EstimateResource extends Resource
         ];
 
         return $useSection
-            ? [Section::make()->columnSpan($columns)->schema($fields)->columns($columns)]
-            : [Grid::make()->columns($columns)->schema($fields)];
+            ? [Section::make()->columnSpanFull()->gridContainer()->schema($fields)->columns($columns)]
+            : [Grid::make()->gridContainer()->columns($columns)->schema($fields)];
     }
 }

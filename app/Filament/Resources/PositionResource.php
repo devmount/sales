@@ -121,12 +121,12 @@ class PositionResource extends Resource
                 ActionGroup::make([
                     EditAction::make()
                         ->icon('tabler-edit')
-                        ->schema(self::formFields(6, false))
+                        ->schema(self::formFields(false))
                         ->slideOver()
                         ->modalWidth(Width::TwoExtraLarge),
                     ReplicateAction::make()
                         ->icon('tabler-copy')
-                        ->schema(self::formFields(6, false))
+                        ->schema(self::formFields(false))
                         ->slideOver()
                         ->modalWidth(Width::TwoExtraLarge),
                     DeleteAction::make()->icon('tabler-trash')->requiresConfirmation(),
@@ -142,7 +142,7 @@ class PositionResource extends Resource
             ->emptyStateActions([
                 CreateAction::make()
                     ->icon('tabler-plus')
-                    ->schema(self::formFields(6, false))
+                    ->schema(self::formFields(false))
                     ->slideOver()
                     ->modalWidth(Width::TwoExtraLarge),
             ])
@@ -180,9 +180,11 @@ class PositionResource extends Resource
 
     /**
      * Return a list of components containing form fields
+     * Columns depend on the container width: 1 column, 2 from @sm on
      */
-    public static function formFields(int $columns = 12, bool $useSection = true): array
+    public static function formFields(bool $useSection = true): array
     {
+        $columns = ['@sm' => 2];
         $fields = [
             Select::make('invoice_id')
                 ->label(trans_choice('invoice', 1))
@@ -211,7 +213,6 @@ class PositionResource extends Resource
                     }
                 })
                 ->required()
-                ->columnSpan($columns / 2)
                 ->suffixIcon('tabler-clock-play'),
             DateTimePicker::make('finished_at')
                 ->label(__('finishedAt'))
@@ -221,7 +222,6 @@ class PositionResource extends Resource
                 ->default(now()->setHour(17)->setMinute(0))
                 ->after('started_at')
                 ->required()
-                ->columnSpan($columns / 2)
                 ->suffixIcon('tabler-clock-pause'),
             TextInput::make('pause_duration')
                 ->label(__('pauseDuration'))
@@ -229,14 +229,13 @@ class PositionResource extends Resource
                 ->step(.01)
                 ->minValue(0)
                 ->default(0)
-                ->columnSpan($columns / 2)
                 ->suffix('h')
                 ->suffixIcon('tabler-coffee'),
             Toggle::make('remote')
                 ->label(__('remote'))
                 ->inline(false)
-                ->default(true)
-                ->columnSpan($columns / 2),
+                ->extraAttributes(['style' => 'margin-block: .375rem']) // Center vertically with neighbouring inputs
+                ->default(true),
             Textarea::make('description')
                 ->label(__('description'))
                 ->autosize()
@@ -247,8 +246,8 @@ class PositionResource extends Resource
         ];
 
         return $useSection
-            ? [Section::make()->columnSpan($columns)->schema($fields)->columns($columns)]
-            : [Grid::make()->columns($columns)->schema($fields)];
+            ? [Section::make()->columnSpanFull()->gridContainer()->schema($fields)->columns($columns)]
+            : [Grid::make()->gridContainer()->columns($columns)->schema($fields)];
     }
 
 }
