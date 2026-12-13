@@ -65,18 +65,13 @@ class ProjectResource extends Resource
             ->components([
                 Section::make()
                     ->columnSpan(['2xl' => 9])
-                    ->schema(self::formFields(false)),
+                    ->schema(self::formFields()),
                 Grid::make()
                     ->hidden(fn(?Project $record) => !$record)
                     ->columns(['sm' => 2, '2xl' => 1])
                     ->columnSpan(['2xl' => 3])
                     ->schema(fn(?Project $record) => [
-                        Stat::make(__('progress'), new HtmlString(
-                            // Always show one decimal, as opposed to the project's progress_percent attribute
-                            '<span style="font-family: var(--font-family-mono), monospace">'
-                            . e($record?->scope > 0 ? Number::format($record->progress, 1) . ' %' : __('n/a')) . '</span>',
-                        ))
-                            ->description(Number::format($record?->hours ?? 0, 1) . ' / ' . $record?->scope_with_label),
+                        self::progressStat($record),
                         Stat::make(__('netRevenue'), new HtmlString(
                             '<span style="font-family: var(--font-family-mono), monospace">'
                             . e(Number::currency($record?->net ?? 0, 'eur')) . '</span>',
@@ -156,7 +151,7 @@ class ProjectResource extends Resource
                             $record->start_at = Carbon::create($year)->format('Y-m-d');
                             $record->due_at = Carbon::create($year, 12, 31)->format('Y-m-d');
                         })
-                        ->schema(self::formFields(false))
+                        ->schema(self::formFields())
                         ->slideOver()
                         ->modalWidth(Width::Large),
                     Action::make('generate')
@@ -182,7 +177,7 @@ class ProjectResource extends Resource
             ->emptyStateActions([
                 CreateAction::make()
                     ->icon('tabler-plus')
-                    ->schema(self::formFields(false))
+                    ->schema(self::formFields())
                     ->slideOver()
                     ->modalWidth(Width::Large),
             ])
@@ -229,10 +224,22 @@ class ProjectResource extends Resource
     }
 
     /**
+     * Return a stat with the project progress and worked hours over scope
+     */
+    public static function progressStat(?Project $project, ?string $label = null): Stat
+    {
+        return Stat::make($label ?? __('progress'), new HtmlString(
+            '<span style="font-family: var(--font-family-mono), monospace">'
+            . e($project?->progress_percent ?? __('n/a')) . '</span>',
+        ))
+            ->description(Number::format($project?->hours ?? 0, 1) . ' / ' . $project?->scope_with_label);
+    }
+
+    /**
      * Return a list of components containing form fields
      * Columns depend on the container width: 1 column, 2 from @sm on and 4 from @3xl on
      */
-    public static function formFields(bool $useSection = true): array
+    public static function formFields(): array
     {
         $columns = ['@sm' => 2, '@3xl' => 4];
         $fields = [
@@ -296,9 +303,7 @@ class ProjectResource extends Resource
                 ->columnSpan(['@sm' => 2]),
         ];
 
-        return $useSection
-            ? [Section::make()->columnSpanFull()->gridContainer()->schema($fields)->columns($columns)]
-            : [Grid::make()->gridContainer()->columns($columns)->schema($fields)];
+        return [Grid::make()->gridContainer()->columns($columns)->schema($fields)];
     }
 
 }

@@ -50,7 +50,7 @@ class ListInvoices extends ListRecords
         return [
             CreateAction::make()
                 ->icon('tabler-plus')
-                ->schema(InvoiceResource::formFields(6, false))
+                ->schema(InvoiceResource::formFields())
                 ->slideOver()
                 ->modalWidth(Width::ExtraLarge),
         ];

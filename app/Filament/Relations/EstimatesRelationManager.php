@@ -56,7 +56,7 @@ class EstimatesRelationManager extends RelationManager
                         $schema->fillPartially(['project_id' => $this->getOwnerRecord()->getKey()], ['project_id']);
                     })
                     ->slideOver()
-                    ->modalWidth(Width::Large),
+                    ->modalWidth(Width::TwoExtraLarge),
             ])
             ->recordActions([
                 Action::make('copy')
@@ -74,13 +74,13 @@ class EstimatesRelationManager extends RelationManager
                     ->label('')
                     ->schema(EstimateResource::formFields(useSection: false))
                     ->slideOver()
-                    ->modalWidth(Width::Large),
+                    ->modalWidth(Width::TwoExtraLarge),
                 ReplicateAction::make()
                     ->icon('tabler-copy')
                     ->label('')
                     ->schema(EstimateResource::formFields(useSection: false))
                     ->slideOver()
-                    ->modalWidth(Width::Large),
+                    ->modalWidth(Width::TwoExtraLarge),
                 DeleteAction::make()
                     ->icon('tabler-trash')
                     ->label('')

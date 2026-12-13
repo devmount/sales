@@ -435,25 +435,25 @@ class ClientResourceTest extends TestCase
     }
 
     #[Test]
-    public function it_disables_the_contact_action_for_clients_without_an_email(): void
+    public function it_hides_the_contact_action_for_clients_without_an_email(): void
     {
         $this->actingAs(User::factory()->create());
         $client = Client::factory()->create(['email' => null]);
 
         Livewire::test(ListClients::class)
             ->loadTable()
-            ->assertActionDisabled(TestAction::make('kontaktieren')->table($client));
+            ->assertActionHidden(TestAction::make('kontaktieren')->table($client));
     }
 
     #[Test]
-    public function it_enables_the_contact_action_for_clients_with_an_email(): void
+    public function it_shows_the_contact_action_for_clients_with_an_email(): void
     {
         $this->actingAs(User::factory()->create());
         $client = Client::factory()->create(['email' => 'client@example.test']);
 
         Livewire::test(ListClients::class)
             ->loadTable()
-            ->assertActionEnabled(TestAction::make('kontaktieren')->table($client));
+            ->assertActionVisible(TestAction::make('kontaktieren')->table($client));
     }
 
     #[Test]

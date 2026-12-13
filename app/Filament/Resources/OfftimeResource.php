@@ -69,14 +69,14 @@ class OfftimeResource extends Resource
                 ActionGroup::make([
                     EditAction::make()
                         ->icon('tabler-edit')
-                        ->schema(self::formFields(6, false))
+                        ->schema(self::formFields(false))
                         ->slideOver()
-                        ->modalWidth(Width::Large),
+                        ->modalWidth(Width::TwoExtraLarge),
                     ReplicateAction::make()
                         ->icon('tabler-copy')
-                        ->schema(self::formFields(6, false))
+                        ->schema(self::formFields(false))
                         ->slideOver()
-                        ->modalWidth(Width::Large),
+                        ->modalWidth(Width::TwoExtraLarge),
                     DeleteAction::make()->icon('tabler-trash')->requiresConfirmation(),
                 ])
                 ->icon('tabler-dots-vertical'),
@@ -89,9 +89,9 @@ class OfftimeResource extends Resource
             ->emptyStateActions([
                 CreateAction::make()
                     ->icon('tabler-plus')
-                    ->schema(self::formFields(6, false))
+                    ->schema(self::formFields(false))
                     ->slideOver()
-                    ->modalWidth(Width::Large),
+                    ->modalWidth(Width::TwoExtraLarge),
             ])
             ->emptyStateIcon('tabler-ban')
             ->defaultSort('start', 'desc')
@@ -127,15 +127,16 @@ class OfftimeResource extends Resource
 
     /**
      * Return a list of components containing form fields
+     * Columns depend on the container width: 1 column, 2 from @sm on
      */
-    public static function formFields(int $columns = 12, bool $useSection = true): array
+    public static function formFields(bool $useSection = true): array
     {
+        $columns = ['@sm' => 2];
         $fields = [
             DatePicker::make('start')
                 ->label(__('startAt'))
                 ->weekStartsOnMonday()
                 ->suffixIcon('tabler-calendar-dot')
-                ->columnSpan($columns / 2)
                 ->required()
                 ->live()
                 ->afterStateUpdated(function (?string $state, Get $get, Set $set) {
@@ -146,7 +147,6 @@ class OfftimeResource extends Resource
             DatePicker::make('end')
                 ->label(__('finished'))
                 ->weekStartsOnMonday()
-                ->columnSpan($columns / 2)
                 ->suffixIcon('tabler-calendar-pause')
                 ->after('start'),
             Select::make('category')
@@ -161,7 +161,7 @@ class OfftimeResource extends Resource
         ];
 
         return $useSection
-            ? [Section::make()->columnSpan($columns)->schema($fields)->columns($columns)]
-            : [Grid::make()->columns($columns)->schema($fields)];
+            ? [Section::make()->columnSpanFull()->gridContainer()->schema($fields)->columns($columns)]
+            : [Grid::make()->gridContainer()->columns($columns)->schema($fields)];
     }
 }

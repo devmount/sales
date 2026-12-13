@@ -132,18 +132,18 @@ class ExpenseResource extends Resource
                 ActionGroup::make([
                     EditAction::make()
                         ->icon('tabler-edit')
-                        ->schema(self::formFields(6, false))
+                        ->schema(self::formFields(false))
                         ->slideOver()
-                        ->modalWidth(Width::Large)
+                        ->modalWidth(Width::TwoExtraLarge)
                         ->using(function (array $data, Expense $record): void {
                             $record->update(Arr::except($data, ['bill', 'bill_original_name']));
                             self::syncBillDocument($record, $data);
                         }),
                     ReplicateAction::make()
                         ->icon('tabler-copy')
-                        ->schema(self::formFields(6, false))
+                        ->schema(self::formFields(false))
                         ->slideOver()
-                        ->modalWidth(Width::Large)
+                        ->modalWidth(Width::TwoExtraLarge)
                         ->beforeReplicaSaved(function (Expense $replica) {
                             unset($replica->bill, $replica->bill_original_name);
                         })
@@ -161,9 +161,9 @@ class ExpenseResource extends Resource
             ->emptyStateActions([
                 CreateAction::make()
                     ->icon('tabler-plus')
-                    ->schema(self::formFields(6, false))
+                    ->schema(self::formFields(false))
                     ->slideOver()
-                    ->modalWidth(Width::Large)
+                    ->modalWidth(Width::TwoExtraLarge)
                     ->using(fn(array $data): Expense => self::createWithBill($data)),
             ])
             ->emptyStateIcon('tabler-ban')
@@ -207,9 +207,11 @@ class ExpenseResource extends Resource
 
     /**
      * Return a list of components containing form fields
+     * Columns depend on the container width: 1 column, 2 from @sm on
      */
-    public static function formFields(int $columns = 12, bool $useSection = true): array
+    public static function formFields(bool $useSection = true): array
     {
+        $columns = ['@sm' => 2];
         $fields = [
             DatePicker::make('expended_at')
                 ->label(__('expendedAt'))
@@ -237,7 +239,6 @@ class ExpenseResource extends Resource
                 ->numeric()
                 ->step(0.01)
                 ->suffixIcon('tabler-currency-euro')
-                ->columnSpan($columns / 2)
                 ->required()
                 ->live()
                 ->rules([
@@ -263,7 +264,6 @@ class ExpenseResource extends Resource
                 ->minValue(1)
                 ->default(1)
                 ->suffixIcon('tabler-stack')
-                ->columnSpan($columns / 2)
                 ->required()
                 ->live(),
             TextEntry::make('net_preview')
@@ -281,8 +281,7 @@ class ExpenseResource extends Resource
                     }
 
                     return $netFormatted . ' + ' . $vatFormatted . ' (' . __('vat') . ')';
-                })
-                ->columnSpan($columns / 2),
+                }),
             TextInput::make('taxable_ratio')
                 ->label(__('taxableRatio'))
                 ->numeric()
@@ -291,12 +290,11 @@ class ExpenseResource extends Resource
                 ->maxValue(1)
                 ->default(1)
                 ->suffixIcon('tabler-percentage')
-                ->columnSpan($columns / 2)
                 ->required(),
             Toggle::make('taxable')
                 ->label(__('taxable'))
                 ->inline(false)
-                ->columnSpan($columns / 2)
+                ->extraAttributes(['style' => 'margin-block: .375rem']) // Center vertically with neighbouring inputs
                 ->default(true)
                 ->live()
                 // Tax payments and refunds never contain vat themselves
@@ -311,7 +309,6 @@ class ExpenseResource extends Resource
                 ->maxValue(1)
                 ->default(0.19)
                 ->suffixIcon('tabler-receipt-tax')
-                ->columnSpan($columns / 2)
                 ->required()
                 ->live()
                 ->hidden(fn(Get $get): bool => !$get('taxable')),
@@ -338,8 +335,8 @@ class ExpenseResource extends Resource
         ];
 
         return $useSection
-            ? [Section::make()->columnSpan($columns)->schema($fields)->columns($columns)]
-            : [Grid::make()->columns($columns)->schema($fields)];
+            ? [Section::make()->columnSpanFull()->gridContainer()->schema($fields)->columns($columns)]
+            : [Grid::make()->gridContainer()->columns($columns)->schema($fields)];
     }
 
     /**

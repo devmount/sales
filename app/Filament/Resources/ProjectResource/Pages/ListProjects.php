@@ -45,7 +45,7 @@ class ListProjects extends ListRecords
         return [
             CreateAction::make()
                 ->icon('tabler-plus')
-                ->schema(ProjectResource::formFields(false))
+                ->schema(ProjectResource::formFields())
                 ->slideOver()
                 ->modalWidth(Width::Large),
         ];

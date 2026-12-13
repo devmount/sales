@@ -16,9 +16,9 @@ class ListGifts extends ListRecords
         return [
             CreateAction::make()
                 ->icon('tabler-plus')
-                ->schema(GiftResource::formFields(6, false))
+                ->schema(GiftResource::formFields(false))
                 ->slideOver()
-                ->modalWidth(Width::Large),
+                ->modalWidth(Width::TwoExtraLarge),
         ];
     }
 }

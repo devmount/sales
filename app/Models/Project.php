@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Support\HtmlString;
+use Illuminate\Support\Number;
 
 class Project extends Model
 {
@@ -226,13 +227,13 @@ class Project extends Model
     }
 
     /**
-     * Format current progress based on worked hours in relation to scope in percent
+     * Format current progress based on worked hours in relation to scope in percent, always with one decimal
      */
     protected function progressPercent(): Attribute
     {
         return Attribute::make(
             fn(): string => $this->scope > 0
-                ? strval($this->progress) . ' %'
+                ? Number::format($this->progress, 1) . ' %'
                 : __('n/a'),
         );
     }

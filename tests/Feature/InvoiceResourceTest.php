@@ -21,6 +21,7 @@ use Filament\Actions\Testing\TestAction;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Number;
 use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
@@ -250,8 +251,36 @@ class InvoiceResourceTest extends TestCase
 
         Livewire::test(EditInvoice::class, ['record' => $invoice->getKey()])
             ->assertSee(ProjectResource::getUrl('edit', ['record' => $project]))
-            ->assertSeeHtml('<span style="font-family: var(--font-family-mono), monospace">' . e($project->progress_percent) . '</span>')
             ->assertSeeHtml('x-tooltip.raw="' . e(__('editName', ['name' => $project->title])) . '"');
+    }
+
+    #[Test]
+    public function it_shows_the_project_progress_with_one_decimal_on_the_edit_page(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $invoice = Invoice::factory()->create();
+        $invoice->project->update(['scope' => 40]);
+
+        Livewire::test(EditInvoice::class, ['record' => $invoice->getKey()])
+            ->assertSeeInOrder([
+                __('projectProgress'),
+                Number::format($invoice->project->progress, 1) . ' %',
+                Number::format($invoice->project->hours, 1) . ' / ' . $invoice->project->scope_with_label,
+            ]);
+    }
+
+    #[Test]
+    public function it_groups_the_header_actions_in_a_dropdown(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $invoice = Invoice::factory()->create();
+
+        Livewire::test(EditInvoice::class, ['record' => $invoice->getKey()])
+            ->assertActionVisible('generate')
+            ->assertActionVisible('pdf')
+            ->assertActionVisible('xml')
+            ->assertActionVisible('delete')
+            ->assertSeeHtml('fi-dropdown');
     }
 
     #[Test]
