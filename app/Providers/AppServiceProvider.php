@@ -47,6 +47,9 @@ class AppServiceProvider extends ServiceProvider
         // Filament only saves valid data to models so the models can be unguarded safely
         Model::unguard();
 
+        // Allow uploading backup archives up to 100 MB (Livewire's default limit is 12 MB)
+        config(['livewire.temporary_file_upload.rules' => ['required', 'file', 'max:102400']]);
+
         Action::configureUsing(function (Action $obj): void {
             $obj->iconSize(IconSize::Large);
         });

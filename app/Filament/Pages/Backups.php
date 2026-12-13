@@ -3,7 +3,13 @@
 namespace App\Filament\Pages;
 
 use App\Jobs\CreateBackup;
+use App\Listeners\AddAppVersionToBackup;
+use App\Services\BackupRestoreService;
+use Filament\Facades\Filament;
 use Filament\Actions\Action;
+use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
@@ -23,6 +29,7 @@ use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\HtmlString;
 use Illuminate\View\ComponentAttributeBag;
+use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use Spatie\Backup\BackupDestination\Backup;
 use Spatie\Backup\Config\MonitoredBackupsConfig;
 use Spatie\Backup\Helpers\Format;
@@ -35,7 +42,7 @@ use ZipArchive;
 use function Filament\Support\generate_icon_html;
 
 /**
- * Lists, creates, downloads and deletes backups of spatie/laravel-backup and shows their health
+ * Lists, creates, uploads, downloads, restores and deletes backups of spatie/laravel-backup and shows their health
  */
 class Backups extends Page implements HasTable
 {
@@ -108,6 +115,20 @@ class Backups extends Page implements HasTable
                     ->tooltip(__('downloadFiletype', ['type' => 'zip']))
                     ->icon('tabler-download')
                     ->action(fn(array $record) => Storage::disk($record['disk'])->download($record['path'])),
+                Action::make('restore')
+                    ->label('')
+                    ->tooltip(__('restoreBackup'))
+                    ->icon('tabler-restore')
+                    ->color('warning')
+                    ->modalHeading(__('restoreBackup'))
+                    ->modalDescription(__('backupRestoreDescription'))
+                    ->modalIcon('tabler-restore')
+                    ->modalIconColor('warning')
+                    ->modalSubmitActionLabel(__('restoreBackup'))
+                    // Only enabled once all required toggles are switched on
+                    ->modalSubmitAction(fn(Action $action) => $action->disabled(fn(): bool => !$this->canRestore()))
+                    ->schema(fn(array $record) => $this->restoreFields($record['path']))
+                    ->action(fn(array $record, array $data) => $this->restore($record['path'], $data)),
                 Action::make('delete')
                     ->label('')
                     ->tooltip(__('filament-actions::delete.single.label'))
@@ -131,6 +152,34 @@ class Backups extends Page implements HasTable
     protected function getHeaderActions(): array
     {
         return [
+            // Uploaded archives are added to the list and restored from there, e.g. for a server migration
+            Action::make('upload')
+                ->label(__('uploadBackup'))
+                ->color('gray')
+                ->modalHeading(__('uploadBackup'))
+                ->modalWidth(Width::Large)
+                ->schema([
+                    FileUpload::make('archive')
+                        ->hiddenLabel()
+                        ->disk('backups')
+                        ->directory(config('backup.backup.name'))
+                        ->acceptedFileTypes(['application/zip', 'application/x-zip-compressed'])
+                        ->maxSize(102400)
+                        ->required()
+                        // Keep the original name, which contains the backup date, unless it's already taken
+                        ->getUploadedFileNameForStorageUsing(fn(TemporaryUploadedFile $file) => Storage::disk('backups')
+                            ->exists(config('backup.backup.name') . '/' . $file->getClientOriginalName())
+                            ? 'uploaded-' . now()->format('Y-m-d-H-i-s') . '-' . $file->getClientOriginalName()
+                            : $file->getClientOriginalName())
+                        ->helperText(__('backupUploadLimits', [
+                            'upload' => ini_get('upload_max_filesize'),
+                            'post' => ini_get('post_max_size'),
+                        ])),
+                ])
+                ->action(function () {
+                    $this->refreshBackups();
+                    Notification::make()->title(__('backupUploaded'))->success()->send();
+                }),
             Action::make('create')
                 ->label(__('createBackup'))
                 ->modalHeading(__('createBackup'))
@@ -175,6 +224,70 @@ class Backups extends Page implements HasTable
             ->title(config('queue.default') === 'sync' ? __('backupCreated') : __('backupQueued'))
             ->success()
             ->send();
+    }
+
+    /**
+     * Form fields to restore a backup: optional password, confirmation and accepting a newer version
+     */
+    private function restoreFields(string $path): array
+    {
+        $isFromNewerVersion = rescue(fn() => BackupRestoreService::isFromNewerVersion($path), false, report: false);
+
+        return [
+            TextInput::make('password')
+                ->label(__('password'))
+                ->password()
+                ->revealable()
+                ->helperText(__('backupRestorePasswordHint')),
+            Toggle::make('confirmRestore')
+                ->label(__('backupRestoreConfirm'))
+                ->live()
+                ->accepted(),
+            Toggle::make('acceptRisks')
+                ->label(__('backupRestoreAcceptRisks'))
+                ->helperText(fn() => $isFromNewerVersion ? __('backupRestoreVersionNewer', [
+                    'backup' => BackupRestoreService::archiveVersion($path),
+                    'app' => config('app.version'),
+                ]) : null)
+                ->live()
+                ->accepted()
+                ->visible($isFromNewerVersion),
+        ];
+    }
+
+    /**
+     * Whether the restore form currently has all required toggles switched on
+     */
+    private function canRestore(): bool
+    {
+        $action = $this->getMountedAction();
+        $data = $action?->getRawData() ?? [];
+        $path = $action?->getRecord()['path'] ?? null;
+        $isFromNewerVersion = $path
+            && rescue(fn() => BackupRestoreService::isFromNewerVersion($path), false, report: false);
+        return ($data['confirmRestore'] ?? false) && (!$isFromNewerVersion || ($data['acceptRisks'] ?? false));
+    }
+
+    /**
+     * Restore a backup and log out if the current user doesn't exist in the restored database
+     */
+    private function restore(string $path, array $data): void
+    {
+        try {
+            $safetyBackup = BackupRestoreService::restore($path, $data['password'] ?? null, $data['acceptRisks'] ?? false);
+        } catch (Throwable $e) {
+            report($e);
+            Notification::make()->title($e->getMessage())->danger()->persistent()->send();
+            return;
+        }
+        $this->refreshBackups();
+        Notification::make()->title(__('backupRestored', ['backup' => $safetyBackup]))->success()->persistent()->send();
+
+        if (!auth()->user()?->fresh()) {
+            Filament::auth()->logout();
+            session()->invalidate();
+            $this->redirect(Filament::getLoginUrl());
+        }
     }
 
     /**
@@ -259,9 +372,10 @@ class Backups extends Page implements HasTable
         $hasDb = false;
         $hasFiles = false;
         for ($i = 0; $i < $zip->numFiles; $i++) {
-            if (str_starts_with($zip->getNameIndex($i), 'db-dumps/')) {
+            $name = $zip->getNameIndex($i);
+            if (str_starts_with($name, 'db-dumps/')) {
                 $hasDb = true;
-            } else {
+            } elseif ($name !== AddAppVersionToBackup::FILENAME) {
                 $hasFiles = true;
             }
         }
