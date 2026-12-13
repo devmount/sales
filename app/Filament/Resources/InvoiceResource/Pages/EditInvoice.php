@@ -13,11 +13,20 @@ use Filament\Actions\ActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Storage;
 
 class EditInvoice extends EditRecord
 {
     protected static string $resource = InvoiceResource::class;
+
+    /**
+     * Eager load all relations needed by the stats to avoid one query per invoice of the project
+     */
+    protected function resolveRecord(int|string $key): Model
+    {
+        return parent::resolveRecord($key)->load(['positions', 'project.client', 'project.invoices.positions']);
+    }
 
     public function getFooterWidgetsColumns(): int|array
     {
