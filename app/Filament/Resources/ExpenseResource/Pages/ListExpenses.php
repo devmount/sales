@@ -34,7 +34,7 @@ class ListExpenses extends ListRecords
         return [
             CreateAction::make()
                 ->icon('tabler-plus')
-                ->schema(ExpenseResource::formFields(false))
+                ->schema(ExpenseResource::formFields())
                 ->slideOver()
                 ->modalWidth(Width::TwoExtraLarge)
                 ->using(fn(array $data): Expense => ExpenseResource::createWithBill($data)),

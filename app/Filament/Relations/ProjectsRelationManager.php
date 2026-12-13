@@ -16,6 +16,7 @@ use Filament\Schemas\Schema;
 use Filament\Support\Enums\Width;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
 class ProjectsRelationManager extends RelationManager
@@ -26,6 +27,8 @@ class ProjectsRelationManager extends RelationManager
     {
         return $table
             ->recordTitleAttribute('title')
+            // Eager load relations needed for the computed progress column
+            ->modifyQueryUsing(fn(Builder $query) => $query->with('invoices.positions'))
             ->columns([
                 TextColumn::make('title')
                     ->label(__('title'))

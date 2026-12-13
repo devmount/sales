@@ -58,7 +58,7 @@ class PositionsRelationManager extends RelationManager
             ->headerActions([
                 CreateAction::make()
                     ->icon('tabler-plus')
-                    ->schema(fn() => [...PositionResource::formFields(useSection: false), $this->descriptionHistory()])
+                    ->schema(fn() => [...PositionResource::formFields(), $this->descriptionHistory()])
                     ->mountUsing(function (Schema $schema) {
                         $schema->fill();
                         $schema->fillPartially(['invoice_id' => $this->getOwnerRecord()->getKey()], ['invoice_id']);
@@ -82,7 +82,7 @@ class PositionsRelationManager extends RelationManager
                     ->icon('tabler-edit')
                     ->label('')
                     ->schema(fn(Position $record) => [
-                        ...PositionResource::formFields(useSection: false),
+                        ...PositionResource::formFields(),
                         $this->descriptionHistory($record),
                     ])
                     ->slideOver()
@@ -91,7 +91,7 @@ class PositionsRelationManager extends RelationManager
                 ReplicateAction::make()
                     ->icon('tabler-copy')
                     ->label('')
-                    ->schema(fn() => [...PositionResource::formFields(useSection: false), $this->descriptionHistory()])
+                    ->schema(fn() => [...PositionResource::formFields(), $this->descriptionHistory()])
                     ->slideOver()
                     ->modalWidth(Width::TwoExtraLarge)
                     ->after(fn() => $this->dispatch('refresh-page')),

@@ -66,7 +66,7 @@ class InvoiceResource extends Resource
 
     public static function getNavigationBadgeTooltip(): ?string
     {
-        $waitingNet = Invoice::waiting()->get()->reduce(fn($p, $c) => $p + $c->net, 0);
+        $waitingNet = Invoice::waiting()->with('positions')->get()->reduce(fn($p, $c) => $p + $c->net, 0);
         return __('waitingForPayment', ['net' => Number::currency($waitingNet, 'eur') ]);
     }
 
@@ -287,7 +287,7 @@ class InvoiceResource extends Resource
             ])
             ->emptyStateIcon('tabler-ban')
             ->defaultSort('created_at', 'desc')
-            ->deferLoading();
+            ->lazyLoaded();
     }
 
     public static function getRelations(): array
@@ -336,7 +336,8 @@ class InvoiceResource extends Resource
         $fields = [
             Select::make('project_id')
                 ->label(trans_choice('project', 1))
-                ->relationship('project', 'title')
+                // Eager load the client used in the option labels
+                ->relationship('project', 'title', fn(Builder $query) => $query->with('client'))
                 ->getOptionLabelFromRecordUsing(fn(Project $record) => "{$record->title} ({$record->client->name})")
                 ->searchable()
                 ->preload()

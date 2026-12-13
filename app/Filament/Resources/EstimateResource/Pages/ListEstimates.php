@@ -16,7 +16,7 @@ class ListEstimates extends ListRecords
         return [
             CreateAction::make()
                 ->icon('tabler-plus')
-                ->schema(EstimateResource::formFields(false))
+                ->schema(EstimateResource::formFields())
                 ->slideOver()
                 ->modalWidth(Width::TwoExtraLarge),
         ];

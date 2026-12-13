@@ -20,10 +20,8 @@ use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Grid;
-use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
-use Filament\Schemas\Schema;
 use Filament\Support\Enums\FontFamily;
 use Filament\Support\Enums\FontWeight;
 use Filament\Support\Enums\Width;
@@ -41,11 +39,6 @@ class PositionResource extends Resource
     protected static ?string $model = Position::class;
     protected static string|\BackedEnum|null $navigationIcon = 'tabler-list-details';
     protected static ?int $navigationSort = 35;
-
-    public static function form(Schema $schema): Schema
-    {
-        return $schema->components(self::formFields());
-    }
 
     public static function table(Table $table): Table
     {
@@ -121,12 +114,12 @@ class PositionResource extends Resource
                 ActionGroup::make([
                     EditAction::make()
                         ->icon('tabler-edit')
-                        ->schema(self::formFields(false))
+                        ->schema(self::formFields())
                         ->slideOver()
                         ->modalWidth(Width::TwoExtraLarge),
                     ReplicateAction::make()
                         ->icon('tabler-copy')
-                        ->schema(self::formFields(false))
+                        ->schema(self::formFields())
                         ->slideOver()
                         ->modalWidth(Width::TwoExtraLarge),
                     DeleteAction::make()->icon('tabler-trash')->requiresConfirmation(),
@@ -142,13 +135,13 @@ class PositionResource extends Resource
             ->emptyStateActions([
                 CreateAction::make()
                     ->icon('tabler-plus')
-                    ->schema(self::formFields(false))
+                    ->schema(self::formFields())
                     ->slideOver()
                     ->modalWidth(Width::TwoExtraLarge),
             ])
             ->emptyStateIcon('tabler-ban')
             ->defaultSort('created_at', 'desc')
-            ->deferLoading();
+            ->lazyLoaded();
     }
 
     public static function getPages(): array
@@ -182,7 +175,7 @@ class PositionResource extends Resource
      * Return a list of components containing form fields
      * Columns depend on the container width: 1 column, 2 from @sm on
      */
-    public static function formFields(bool $useSection = true): array
+    public static function formFields(): array
     {
         $columns = ['@sm' => 2];
         $fields = [
@@ -245,9 +238,7 @@ class PositionResource extends Resource
                 ->extraInputAttributes(['class' => 'position-limit']),
         ];
 
-        return $useSection
-            ? [Section::make()->columnSpanFull()->gridContainer()->schema($fields)->columns($columns)]
-            : [Grid::make()->gridContainer()->columns($columns)->schema($fields)];
+        return [Grid::make()->gridContainer()->columns($columns)->schema($fields)];
     }
 
 }

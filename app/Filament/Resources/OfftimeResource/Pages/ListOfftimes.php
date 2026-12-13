@@ -16,7 +16,7 @@ class ListOfftimes extends ListRecords
         return [
             CreateAction::make()
                 ->icon('tabler-plus')
-                ->schema(OfftimeResource::formFields(false))
+                ->schema(OfftimeResource::formFields())
                 ->slideOver()
                 ->modalWidth(Width::TwoExtraLarge),
         ];

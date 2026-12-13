@@ -183,7 +183,7 @@ class ProjectResource extends Resource
             ])
             ->emptyStateIcon('tabler-ban')
             ->defaultSort('due_at', 'desc')
-            ->deferLoading();
+            ->lazyLoaded();
     }
 
     public static function getRelations(): array

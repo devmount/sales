@@ -17,7 +17,7 @@ class ListPositions extends ListRecords
         return [
             CreateAction::make()
                 ->icon('tabler-plus')
-                ->schema(PositionResource::formFields(false))
+                ->schema(PositionResource::formFields())
                 ->slideOver()
                 ->modalWidth(Width::TwoExtraLarge),
         ];
