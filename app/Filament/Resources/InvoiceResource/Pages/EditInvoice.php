@@ -53,7 +53,10 @@ class EditInvoice extends EditRecord
                     }),
                 DeleteAction::make()->icon('tabler-trash')->requiresConfirmation()->modalDescription(__('deleteInvoiceDescription')),
             ])
-                ->icon('tabler-dots-vertical'),
+                ->icon('tabler-dots-vertical')
+                ->button()
+                ->color('gray')
+                ->hiddenLabel(),
         ];
     }
 

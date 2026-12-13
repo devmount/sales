@@ -19,7 +19,10 @@ class EditClient extends EditRecord
                 ClientResource::contactAction()->hidden(fn(Client $record) => blank($record->email)),
                 DeleteAction::make()->icon('tabler-trash')->requiresConfirmation(),
             ])
-                ->icon('tabler-dots-vertical'),
+                ->icon('tabler-dots-vertical')
+                ->button()
+                ->color('gray')
+                ->hiddenLabel(),
         ];
     }
 }

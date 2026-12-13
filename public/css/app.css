@@ -229,3 +229,10 @@ textarea.position-limit {
         }
     }
 }
+
+/* Keep heading and actions of edit pages in one row on small screens, Filament stacks them below sm by default */
+.fi-resource-edit-record-page .fi-header {
+    flex-flow: wrap;
+    justify-content: space-between;
+    align-items: center;
+}

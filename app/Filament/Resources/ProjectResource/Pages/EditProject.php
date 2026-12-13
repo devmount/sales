@@ -37,7 +37,10 @@ class EditProject extends EditRecord
                     }),
                 DeleteAction::make()->icon('tabler-trash')->modalDescription(__('deleteProjectDescription')),
             ])
-                ->icon('tabler-dots-vertical'),
+                ->icon('tabler-dots-vertical')
+                ->button()
+                ->color('gray')
+                ->hiddenLabel(),
         ];
     }
 }
