@@ -121,6 +121,7 @@ class Backups extends Page implements HasTable
                     ->modalIcon('tabler-trash')
                     ->action(function (array $record) {
                         Storage::disk($record['disk'])->delete($record['path']);
+                        $this->refreshBackups();
                         Notification::make()->title(__('backupDeleted'))->success()->send();
                     }),
             ])
@@ -172,10 +173,21 @@ class Backups extends Page implements HasTable
             Notification::make()->title(__('backupFailed'))->danger()->send();
             return;
         }
+        $this->refreshBackups();
         Notification::make()
             ->title(config('queue.default') === 'sync' ? __('backupCreated') : __('backupQueued'))
             ->success()
             ->send();
+    }
+
+    /**
+     * Forget the backups loaded in this request, so created or deleted backups are shown right away
+     */
+    private function refreshBackups(): void
+    {
+        $this->status = null;
+        // Filament keeps array records for the whole request, as there's no query to run again
+        $this->cachedTableRecords = null;
     }
 
     /**

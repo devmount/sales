@@ -168,7 +168,8 @@ class BackupsPageTest extends TestCase
         Livewire::test(Backups::class)
             ->loadTable()
             ->callAction(TestAction::make('delete')->table($path))
-            ->assertNotified(__('backupDeleted'));
+            ->assertNotified(__('backupDeleted'))
+            ->assertDontSee($path);
 
         Storage::disk('backups')->assertMissing($path);
     }
