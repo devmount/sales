@@ -312,6 +312,27 @@ class InvoiceResource extends Resource
                         })
                         ->failureNotificationTitle(fn(int $successCount) => trans_choice('invoiceDocumentsGenerated', $successCount))
                         ->deselectRecordsAfterCompletion(),
+                    // Set the invoice date only for running invoices, like the issue row action, and skip the others
+                    BulkAction::make('bulkIssue')
+                        ->label(__('invoiceIssued'))
+                        ->icon('tabler-calendar-up')
+                        ->requiresConfirmation()
+                        ->action(function (BulkAction $action, Collection $records) {
+                            $records->each(function (Invoice $record) use ($action) {
+                                if ($record->status !== InvoiceStatus::RUNNING) {
+                                    $action->reportBulkProcessingFailure(
+                                        'not_running',
+                                        message: fn(int $failureCount) => trans_choice('invoicesSkippedNotRunning', $failureCount),
+                                    );
+                                    return;
+                                }
+                                $record->invoiced_at = now();
+                                $record->save();
+                            });
+                            $action->successNotificationTitle(trans_choice('invoicesIssued', $records->count()));
+                        })
+                        ->failureNotificationTitle(fn(int $successCount) => trans_choice('invoicesIssued', $successCount))
+                        ->deselectRecordsAfterCompletion(),
                     DeleteBulkAction::make()->icon('tabler-trash')->label(__('filament-actions::delete.single.label')),
                 ])
                 ->icon('tabler-dots-vertical'),

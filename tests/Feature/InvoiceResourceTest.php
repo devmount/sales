@@ -436,6 +436,25 @@ class InvoiceResourceTest extends TestCase
         }
     }
 
+    #[Test]
+    public function it_issues_only_running_invoices_via_bulk_action(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $running = Invoice::factory()->active()->count(2)->create();
+        $sent = Invoice::factory()->waiting()->create();
+        $sentInvoicedAt = $sent->invoiced_at;
+
+        Livewire::test(ListInvoices::class, ['activeTab' => 'all'])
+            ->loadTable()
+            ->callTableBulkAction('bulkIssue', [...$running, $sent])
+            ->assertNotified(trans_choice('invoicesIssued', 2));
+
+        foreach ($running as $invoice) {
+            $this->assertNotNull($invoice->fresh()->invoiced_at);
+        }
+        $this->assertEquals($sentInvoicedAt, $sent->fresh()->invoiced_at);
+    }
+
     protected function setUp(): void
     {
         parent::setUp();

@@ -158,6 +158,8 @@
     "invoicePaid": "Invoice paid",
     "invoicesDuplicated": ":count invoice duplicated|:count invoices duplicated",
     "invoicesInProgress": "Invoices in progress",
+    "invoicesIssued": ":count invoice issued|:count invoices issued",
+    "invoicesSkippedNotRunning": ":count invoice skipped because it is not in progress|:count invoices skipped because they are not in progress",
     "invoicing": "Invoicing",
     "invoicingText": "One person day comprises 8 hours. Billing is based on the actual hours worked. The billing cycle is 15 minutes. Unless otherwise agreed, hours worked within a calendar month will be invoiced at the beginning of the following month. Proof of the services provided will be attached to the invoice. The invoice amount is due within 14 days of receipt of the invoice.",
     "itr": "ITR",
