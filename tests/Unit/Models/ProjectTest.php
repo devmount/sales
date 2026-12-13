@@ -164,7 +164,7 @@ it('calculates progress as worked hours over scope', function () {
     ]);
 
     expect($project->progress)->toBe(50.0)
-        ->and($project->progress_percent)->toBe('50 %');
+        ->and($project->progress_percent)->toBe('50,0 %');
 });
 
 it('reports progress as not available when scope is zero', function () {

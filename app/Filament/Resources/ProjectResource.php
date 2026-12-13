@@ -225,13 +225,12 @@ class ProjectResource extends Resource
 
     /**
      * Return a stat with the project progress and worked hours over scope
-     * Always shows one decimal, as opposed to the project's progress_percent attribute
      */
     public static function progressStat(?Project $project, ?string $label = null): Stat
     {
         return Stat::make($label ?? __('progress'), new HtmlString(
             '<span style="font-family: var(--font-family-mono), monospace">'
-            . e($project?->scope > 0 ? Number::format($project->progress, 1) . ' %' : __('n/a')) . '</span>',
+            . e($project?->progress_percent ?? __('n/a')) . '</span>',
         ))
             ->description(Number::format($project?->hours ?? 0, 1) . ' / ' . $project?->scope_with_label);
     }
