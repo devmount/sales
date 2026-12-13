@@ -12,7 +12,10 @@ class Kernel extends ConsoleKernel
      */
     protected function schedule(Schedule $schedule): void
     {
-        // $schedule->command('inspire')->hourly();
+        // Process queued jobs like backups without a permanent worker
+        $schedule->command('queue:work --stop-when-empty --timeout=300')->everyMinute()->withoutOverlapping(10);
+        // Remove old backups according to the cleanup strategy in config/backup.php
+        $schedule->command('backup:clean')->daily();
     }
 
     /**
