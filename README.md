@@ -13,6 +13,7 @@ A service sales manager especially for freelancers. Built in German, available i
 - Keep track of expenses and taxes
 - Keep track of gifts and donations (e.g. if you're an OS maintainer)
 - Anonymize data in staging/dev environments
+- Create and download password-protected backups of the database and all documents
 
 ![Demo of Sales Dashboard](docs/sales_v2.9.0_dashboard.png)
 
@@ -40,6 +41,7 @@ Prerequisites:
 
 - PHP 8.5+
 - PHP extensions: mbstring, zip, xml, curl, dom, intl, mysql
+- `mysqldump` (or `mariadb-dump` for the `mariadb` driver) for backups
 - Composer 2.5+
 
 ```bash
@@ -94,6 +96,24 @@ Example body:
 ```
 
 The API configuration including credentials is stored encrypted with the `APP_KEY`, so changing that key makes existing configurations unreadable.
+
+## Backups
+
+On the _Backups_ page, you can create, download and delete backups. A backup is a ZIP archive containing a complete SQL dump of the database (`db-dumps/`) and all files from `storage/app` (`private/` and `public/`, e.g. documents, expense bills and the logo). Backups are stored in `storage/app/backups`, old ones are removed daily according to the cleanup strategy in `config/backup.php`.
+
+Configure these values in `.env`:
+
+- `BACKUP_ARCHIVE_PASSWORD`: password to encrypt the archives with AES-256 (strongly recommended, archives are unencrypted if empty)
+- `BACKUP_MAIL_TO`: recipient of failure notifications (falls back to `MAIL_FROM_ADDRESS`), successful backups don't send mails
+- `QUEUE_CONNECTION=database`: backups are created in a queued job to avoid request timeouts
+
+Queued jobs and the cleanup are run by Laravel's scheduler, so no permanent queue worker is needed. On production (e.g. shared hosting), add this cron job running every minute (the PHP binary path may differ on your host):
+
+```bash
+* * * * * cd /path/to/sales && php artisan schedule:run >> /dev/null 2>&1
+```
+
+A new backup therefore appears in the list within about a minute. To restore a backup, unpack it (encrypted archives need a tool with AES support, e.g. `7z x backup.zip`), import the SQL dump from `db-dumps/` into the database and copy `private/` and `public/` back to `storage/app`.
 
 ## Development
 
