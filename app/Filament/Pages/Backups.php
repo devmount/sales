@@ -4,21 +4,25 @@ namespace App\Filament\Pages;
 
 use App\Jobs\CreateBackup;
 use Filament\Actions\Action;
-use Filament\Infolists\Components\IconEntry;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\EmbeddedTable;
+use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Support\Enums\FontFamily;
+use Filament\Support\Enums\IconSize;
 use Filament\Support\Enums\Width;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Table;
+use Filament\Widgets\StatsOverviewWidget\Stat;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\HtmlString;
+use Illuminate\View\ComponentAttributeBag;
 use Spatie\Backup\BackupDestination\Backup;
 use Spatie\Backup\Config\MonitoredBackupsConfig;
 use Spatie\Backup\Helpers\Format;
@@ -27,6 +31,8 @@ use Spatie\Backup\Tasks\Monitor\BackupDestinationStatusFactory;
 use Symfony\Component\Process\ExecutableFinder;
 use Throwable;
 use ZipArchive;
+
+use function Filament\Support\generate_icon_html;
 
 /**
  * Lists, creates, downloads and deletes backups of spatie/laravel-backup and shows their health
@@ -53,41 +59,19 @@ class Backups extends Page implements HasTable
     public function content(Schema $schema): Schema
     {
         return $schema->components([
+            // Stat cards like on the edit pages, stacked on small screens
+            Grid::make(['default' => 1, 'md' => 3])
+                ->schema(fn() => $this->statusStats()),
             Section::make()
-                ->columns(6)
                 ->schema([
-                    TextEntry::make('name')
-                        ->label(__('name'))
-                        ->state(fn() => $this->status()->backupDestination()->backupName()),
-                    TextEntry::make('disk')
-                        ->label(__('storage'))
-                        ->state(fn() => $this->status()->backupDestination()->diskName())
-                        ->fontFamily(FontFamily::Mono),
-                    IconEntry::make('healthy')
-                        ->label(__('healthy'))
-                        ->state(fn() => empty($this->healthIssues()))
-                        ->boolean(),
-                    TextEntry::make('count')
-                        ->label(__('count'))
-                        ->state(fn() => $this->status()->backupDestination()->backups()->count())
-                        ->fontFamily(FontFamily::Mono),
-                    TextEntry::make('newest')
-                        ->label(__('newestBackup'))
-                        ->state(fn() => $this->status()->backupDestination()->newestBackup()?->date()->diffForHumans()
-                            ?? __('noBackups')),
-                    TextEntry::make('usedStorage')
-                        ->label(__('usedStorage'))
-                        ->state(fn() => Format::humanReadableSize($this->status()->backupDestination()->usedStorage()))
-                        ->badge(),
                     TextEntry::make('healthIssues')
                         ->hiddenLabel()
                         ->state(fn() => $this->healthIssues())
                         ->listWithLineBreaks()
                         ->bulleted()
-                        ->color('danger')
-                        ->visible(fn() => !empty($this->healthIssues()))
-                        ->columnSpanFull(),
-                ]),
+                        ->color('danger'),
+                ])
+                ->visible(fn() => !empty($this->healthIssues())),
             EmbeddedTable::make(),
         ]);
     }
@@ -191,6 +175,37 @@ class Backups extends Page implements HasTable
             ->title(config('queue.default') === 'sync' ? __('backupCreated') : __('backupQueued'))
             ->success()
             ->send();
+    }
+
+    /**
+     * Stat cards with health and count, newest backup and used storage of the backup destination
+     */
+    private function statusStats(): array
+    {
+        $destination = $this->status()->backupDestination();
+        $issues = count($this->healthIssues());
+        $newest = $destination->newestBackup()?->date();
+        $mono = fn(string $text) => new HtmlString(
+            '<span style="font-family: var(--font-family-mono), monospace">' . e($text) . '</span>',
+        );
+
+        return [
+            Stat::make(__('healthy'), generate_icon_html(
+                $issues ? 'tabler-alert-triangle' : 'tabler-circle-check',
+                // Same height as the values of the other cards (text-3xl line height)
+                attributes: new ComponentAttributeBag([
+                    'style' => 'color: var(--' . ($issues ? 'danger' : 'success') . '-500); width: 2.25rem; height: 2.25rem',
+                ]),
+                size: IconSize::ExtraLarge,
+            ))
+                ->description(__('count') . ': ' . $destination->backups()->count()
+                    . ($issues ? ' · ' . trans_choice('backupIssues', $issues) : ''))
+                ->color($issues ? 'danger' : null),
+            Stat::make(__('newestBackup'), $newest?->diffForHumans() ?? __('noBackups'))
+                ->description($newest?->isoFormat('LLL')),
+            Stat::make(__('usedStorage'), $mono(Format::humanReadableSize($destination->usedStorage())))
+                ->description($destination->backupName() . ' · ' . $destination->diskName()),
+        ];
     }
 
     /**

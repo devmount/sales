@@ -34,6 +34,7 @@
     "backupDeleted": "Sicherung gelöscht",
     "backupDumpBinaryMissing": "Datenbank-Backup nicht möglich: :binary wurde auf dem Server nicht gefunden.",
     "backupFailed": "Sicherung fehlgeschlagen",
+    "backupIssues": ":count Problem|:count Probleme",
     "backupOnlyDb": "Nur DB",
     "backupOnlyFiles": "Nur Dateien",
     "backupPasswordMissing": "Sicherungen werden unverschlüsselt erstellt, da kein BACKUP_ARCHIVE_PASSWORD gesetzt ist.",

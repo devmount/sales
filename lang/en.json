@@ -34,6 +34,7 @@
     "backupDeleted": "Backup deleted",
     "backupDumpBinaryMissing": "Database backup not possible: :binary was not found on the server.",
     "backupFailed": "Backup failed",
+    "backupIssues": ":count issue|:count issues",
     "backupOnlyDb": "Only DB",
     "backupOnlyFiles": "Only files",
     "backupPasswordMissing": "Backups are created unencrypted because no BACKUP_ARCHIVE_PASSWORD is set.",
