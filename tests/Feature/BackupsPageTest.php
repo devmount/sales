@@ -15,6 +15,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use RuntimeException;
 use Tests\TestCase;
+use ZipArchive;
 
 class BackupsPageTest extends TestCase
 {
@@ -79,6 +80,36 @@ class BackupsPageTest extends TestCase
         Livewire::test(Backups::class)
             ->loadTable()
             ->assertSee($path);
+    }
+
+    public static function backupContents(): array
+    {
+        return [
+            'only db' => [['db-dumps/mysql-sales.sql'], 'backupOnlyDb'],
+            'only files' => [['private/documents/invoice.pdf', 'public/.gitignore'], 'backupOnlyFiles'],
+            'db and files' => [['db-dumps/mysql-sales.sql', 'private/documents/invoice.pdf'], 'backupDbAndFiles'],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('backupContents')]
+    public function it_shows_the_content_of_a_backup(array $entries, string $label): void
+    {
+        $this->actingAs(User::factory()->create());
+        $path = $this->putBackup();
+        $zip = new ZipArchive();
+        $zip->open(Storage::disk('backups')->path($path), ZipArchive::CREATE | ZipArchive::OVERWRITE);
+        foreach ($entries as $entry) {
+            $zip->addFromString($entry, 'content');
+        }
+        $zip->close();
+
+        // The other labels must not appear, e.g. through the buttons of the create modal
+        $otherLabels = array_diff(['backupOnlyDb', 'backupOnlyFiles', 'backupDbAndFiles'], [$label]);
+        Livewire::test(Backups::class)
+            ->loadTable()
+            ->assertSee(__($label))
+            ->assertDontSee(array_map(fn(string $key) => __($key), $otherLabels));
     }
 
     public static function backupTypes(): array

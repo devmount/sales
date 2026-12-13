@@ -25,6 +25,7 @@ use Spatie\Backup\Tasks\Monitor\BackupDestinationStatus;
 use Spatie\Backup\Tasks\Monitor\BackupDestinationStatusFactory;
 use Symfony\Component\Process\ExecutableFinder;
 use Throwable;
+use ZipArchive;
 
 /**
  * Lists, creates, downloads and deletes backups of spatie/laravel-backup and shows their health
@@ -97,12 +98,21 @@ class Backups extends Page implements HasTable
                     'disk' => $this->status()->backupDestination()->diskName(),
                     'date' => $backup->date(),
                     'size' => Format::humanReadableSize($backup->sizeInBytes()),
+                    'type' => self::backupType($this->status()->backupDestination()->diskName(), $backup->path()),
                 ]])
                 ->all())
             ->columns([
                 TextColumn::make('path')->label(__('path')),
                 TextColumn::make('disk')->label(__('storage')),
                 TextColumn::make('date')->label(__('date'))->dateTime('j. F Y, H:i:s'),
+                TextColumn::make('type')
+                    ->label(__('content'))
+                    ->formatStateUsing(fn(string $state) => match ($state) {
+                        'only-db' => __('backupOnlyDb'),
+                        'only-files' => __('backupOnlyFiles'),
+                        'db-and-files' => __('backupDbAndFiles'),
+                    })
+                    ->placeholder('-'),
                 TextColumn::make('size')->label(__('size'))->badge(),
             ])
             ->recordActions([
@@ -216,6 +226,33 @@ class Backups extends Page implements HasTable
             $issues[] = __('backupPasswordMissing');
         }
         return $issues;
+    }
+
+    /**
+     * Content type of a backup archive derived from its entries (names are readable even if encrypted), null if unreadable
+     */
+    public static function backupType(string $disk, string $path): ?string
+    {
+        $zip = new ZipArchive();
+        if ($zip->open(Storage::disk($disk)->path($path), ZipArchive::RDONLY) !== true) {
+            return null;
+        }
+        $hasDb = false;
+        $hasFiles = false;
+        for ($i = 0; $i < $zip->numFiles; $i++) {
+            if (str_starts_with($zip->getNameIndex($i), 'db-dumps/')) {
+                $hasDb = true;
+            } else {
+                $hasFiles = true;
+            }
+        }
+        $zip->close();
+        return match (true) {
+            $hasDb && $hasFiles => 'db-and-files',
+            $hasDb => 'only-db',
+            $hasFiles => 'only-files',
+            default => null,
+        };
     }
 
     /**
