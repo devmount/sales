@@ -336,7 +336,8 @@ class InvoiceResource extends Resource
         $fields = [
             Select::make('project_id')
                 ->label(trans_choice('project', 1))
-                ->relationship('project', 'title')
+                // Eager load the client used in the option labels
+                ->relationship('project', 'title', fn(Builder $query) => $query->with('client'))
                 ->getOptionLabelFromRecordUsing(fn(Project $record) => "{$record->title} ({$record->client->name})")
                 ->searchable()
                 ->preload()
