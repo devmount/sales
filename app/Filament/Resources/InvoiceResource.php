@@ -66,7 +66,7 @@ class InvoiceResource extends Resource
 
     public static function getNavigationBadgeTooltip(): ?string
     {
-        $waitingNet = Invoice::waiting()->get()->reduce(fn($p, $c) => $p + $c->net, 0);
+        $waitingNet = Invoice::waiting()->with('positions')->get()->reduce(fn($p, $c) => $p + $c->net, 0);
         return __('waitingForPayment', ['net' => Number::currency($waitingNet, 'eur') ]);
     }
 
