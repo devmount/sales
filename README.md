@@ -113,11 +113,13 @@ On the _Backups_ page, you can create, upload, download, restore and delete back
 - `BACKUP_ARCHIVE_PASSWORD`: password to encrypt the archives (unencrypted if empty)
 - `BACKUP_MAIL_TO`: recipient of failure notifications (falls back to `MAIL_FROM_ADDRESS`)
 
-Laravel's scheduler creates a backup every Monday and removes old ones daily at 03:00. On production, add this cron job (the PHP binary path may differ on your host):
+Laravel's scheduler creates a backup every Monday and removes old ones daily at 03:00. On production, add a cron job running daily at exactly that time (the PHP binary path may differ on your host):
 
 ```bash
 0 3 * * * cd /path/to/sales && php artisan schedule:run >> /dev/null 2>&1
 ```
+
+If your hoster's cron jobs only accept the path of a PHP script, use `/path/to/sales/cron.php` instead, which runs the scheduler the same way.
 
 Restoring replaces the database and all files with the content of the backup, after creating a safety backup of the current state. Uploads are limited to 100 MB and by PHP's `upload_max_filesize` and `post_max_size`. To restore manually, unpack the archive (e.g. `7z x backup.zip`), import the SQL dump from `db-dumps/` and copy `private/` and `public/` back to `storage/app`.
 
