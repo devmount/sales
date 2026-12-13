@@ -28,10 +28,8 @@ use Filament\Forms\Components\Toggle;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Grid;
-use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
-use Filament\Schemas\Schema;
 use Filament\Support\Enums\Alignment;
 use Filament\Support\Enums\FontFamily;
 use Filament\Support\Enums\Width;
@@ -45,11 +43,6 @@ class ExpenseResource extends Resource
     protected static ?string $model = Expense::class;
     protected static string|\BackedEnum|null $navigationIcon = 'tabler-credit-card';
     protected static ?int $navigationSort = 40;
-
-    public static function form(Schema $schema): Schema
-    {
-        return $schema->components(self::formFields());
-    }
 
     public static function table(Table $table): Table
     {
@@ -132,7 +125,7 @@ class ExpenseResource extends Resource
                 ActionGroup::make([
                     EditAction::make()
                         ->icon('tabler-edit')
-                        ->schema(self::formFields(false))
+                        ->schema(self::formFields())
                         ->slideOver()
                         ->modalWidth(Width::TwoExtraLarge)
                         ->using(function (array $data, Expense $record): void {
@@ -141,7 +134,7 @@ class ExpenseResource extends Resource
                         }),
                     ReplicateAction::make()
                         ->icon('tabler-copy')
-                        ->schema(self::formFields(false))
+                        ->schema(self::formFields())
                         ->slideOver()
                         ->modalWidth(Width::TwoExtraLarge)
                         ->beforeReplicaSaved(function (Expense $replica) {
@@ -161,7 +154,7 @@ class ExpenseResource extends Resource
             ->emptyStateActions([
                 CreateAction::make()
                     ->icon('tabler-plus')
-                    ->schema(self::formFields(false))
+                    ->schema(self::formFields())
                     ->slideOver()
                     ->modalWidth(Width::TwoExtraLarge)
                     ->using(fn(array $data): Expense => self::createWithBill($data)),
@@ -209,7 +202,7 @@ class ExpenseResource extends Resource
      * Return a list of components containing form fields
      * Columns depend on the container width: 1 column, 2 from @sm on
      */
-    public static function formFields(bool $useSection = true): array
+    public static function formFields(): array
     {
         $columns = ['@sm' => 2];
         $fields = [
@@ -334,9 +327,7 @@ class ExpenseResource extends Resource
             Hidden::make('bill_original_name'),
         ];
 
-        return $useSection
-            ? [Section::make()->columnSpanFull()->gridContainer()->schema($fields)->columns($columns)]
-            : [Grid::make()->gridContainer()->columns($columns)->schema($fields)];
+        return [Grid::make()->gridContainer()->columns($columns)->schema($fields)];
     }
 
     /**

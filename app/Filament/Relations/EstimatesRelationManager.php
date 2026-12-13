@@ -50,7 +50,7 @@ class EstimatesRelationManager extends RelationManager
                 CreateAction::make()
                     ->icon('tabler-plus')
                     ->label(__('create'))
-                    ->schema(EstimateResource::formFields(useSection: false))
+                    ->schema(EstimateResource::formFields())
                     ->mountUsing(function (Schema $schema) {
                         $schema->fill();
                         $schema->fillPartially(['project_id' => $this->getOwnerRecord()->getKey()], ['project_id']);
@@ -72,13 +72,13 @@ class EstimatesRelationManager extends RelationManager
                 EditAction::make()
                     ->icon('tabler-edit')
                     ->label('')
-                    ->schema(EstimateResource::formFields(useSection: false))
+                    ->schema(EstimateResource::formFields())
                     ->slideOver()
                     ->modalWidth(Width::TwoExtraLarge),
                 ReplicateAction::make()
                     ->icon('tabler-copy')
                     ->label('')
-                    ->schema(EstimateResource::formFields(useSection: false))
+                    ->schema(EstimateResource::formFields())
                     ->slideOver()
                     ->modalWidth(Width::TwoExtraLarge),
                 DeleteAction::make()
