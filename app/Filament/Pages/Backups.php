@@ -11,6 +11,7 @@ use Filament\Pages\Page;
 use Filament\Schemas\Components\EmbeddedTable;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
+use Filament\Support\Enums\FontFamily;
 use Filament\Support\Enums\Width;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Concerns\InteractsWithTable;
@@ -60,14 +61,16 @@ class Backups extends Page implements HasTable
                         ->state(fn() => $this->status()->backupDestination()->backupName()),
                     TextEntry::make('disk')
                         ->label(__('storage'))
-                        ->state(fn() => $this->status()->backupDestination()->diskName()),
+                        ->state(fn() => $this->status()->backupDestination()->diskName())
+                        ->fontFamily(FontFamily::Mono),
                     IconEntry::make('healthy')
                         ->label(__('healthy'))
                         ->state(fn() => empty($this->healthIssues()))
                         ->boolean(),
                     TextEntry::make('count')
                         ->label(__('count'))
-                        ->state(fn() => $this->status()->backupDestination()->backups()->count()),
+                        ->state(fn() => $this->status()->backupDestination()->backups()->count())
+                        ->fontFamily(FontFamily::Mono),
                     TextEntry::make('newest')
                         ->label(__('newestBackup'))
                         ->state(fn() => $this->status()->backupDestination()->newestBackup()?->date()->diffForHumans()
@@ -102,8 +105,8 @@ class Backups extends Page implements HasTable
                 ]])
                 ->all())
             ->columns([
-                TextColumn::make('path')->label(__('path')),
-                TextColumn::make('disk')->label(__('storage')),
+                TextColumn::make('path')->label(__('path'))->fontFamily(FontFamily::Mono),
+                TextColumn::make('disk')->label(__('storage'))->fontFamily(FontFamily::Mono),
                 TextColumn::make('date')->label(__('date'))->dateTime('j. F Y, H:i:s'),
                 TextColumn::make('type')
                     ->label(__('content'))
