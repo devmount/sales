@@ -37,6 +37,13 @@ return [
             'throw' => false,
         ],
 
+        // Backup archives, kept outside the backed up directories and not publicly accessible
+        'backups' => [
+            'driver' => 'local',
+            'root' => storage_path('app/backups'),
+            'throw' => false,
+        ],
+
         'public' => [
             'driver' => 'local',
             'root' => storage_path('app/public'),
