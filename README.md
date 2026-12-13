@@ -108,21 +108,18 @@ The API configuration including credentials is stored encrypted with the `APP_KE
 
 ## Backups
 
-On the _Backups_ page, you can create, download and delete backups. A backup is a ZIP archive containing a complete SQL dump of the database (`db-dumps/`) and all files from `storage/app` (`private/` and `public/`, e.g. documents, expense bills and the logo). Backups are stored in `storage/app/backups`, old ones are removed daily according to the cleanup strategy in `config/backup.php`. The page also shows whether backups are healthy: the newest backup isn't older than 30 days, the database dump binary is available and an archive password is set.
+On the _Backups_ page, you can create, upload, download, restore and delete backups. A backup is a password-protected ZIP archive with a complete SQL dump and all files from `storage/app`. Configure in `.env`:
 
-Configure these values in `.env`:
+- `BACKUP_ARCHIVE_PASSWORD`: password to encrypt the archives (unencrypted if empty)
+- `BACKUP_MAIL_TO`: recipient of failure notifications (falls back to `MAIL_FROM_ADDRESS`)
 
-- `BACKUP_ARCHIVE_PASSWORD`: password to encrypt the archives with AES-256 (strongly recommended, archives are unencrypted if empty)
-- `BACKUP_MAIL_TO`: recipient of failure notifications (falls back to `MAIL_FROM_ADDRESS`), successful backups don't send mails
-- `QUEUE_CONNECTION=sync`: backups created on the page run right away (a few seconds for small data). For large data, use `database` instead and process the queue regularly with `php artisan queue:work --stop-when-empty`.
-
-A backup is created automatically every Monday and old backups are removed daily, both run by Laravel's scheduler at 03:00. On production (e.g. shared hosting), add this cron job running once a day at exactly that time (the PHP binary path may differ on your host):
+Laravel's scheduler creates a backup every Monday and removes old ones daily at 03:00. On production, add this cron job (the PHP binary path may differ on your host):
 
 ```bash
 0 3 * * * cd /path/to/sales && php artisan schedule:run >> /dev/null 2>&1
 ```
 
-To restore a backup, unpack it (encrypted archives need a tool with AES support, e.g. `7z x backup.zip`), import the SQL dump from `db-dumps/` into the database and copy `private/` and `public/` back to `storage/app`.
+Restoring replaces the database and all files with the content of the backup, after creating a safety backup of the current state. Uploads are limited to 100 MB and by PHP's `upload_max_filesize` and `post_max_size`. To restore manually, unpack the archive (e.g. `7z x backup.zip`), import the SQL dump from `db-dumps/` and copy `private/` and `public/` back to `storage/app`.
 
 ## Development
 
