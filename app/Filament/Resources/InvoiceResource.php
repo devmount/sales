@@ -17,6 +17,7 @@ use App\Services\InvoiceService;
 use Carbon\Carbon;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
+use Filament\Actions\BulkAction;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\CreateAction;
 use Filament\Actions\DeleteAction;
@@ -47,6 +48,7 @@ use Illuminate\Support\HtmlString;
 use Illuminate\Support\Number;
 use Illuminate\View\ComponentAttributeBag;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 
 class InvoiceResource extends Resource
 {
@@ -274,7 +276,22 @@ class InvoiceResource extends Resource
             ])
             ->toolbarActions([
                 BulkActionGroup::make([
-                    DeleteBulkAction::make()->icon('tabler-trash'),
+                    // Copy only the invoices themselves without positions and dates, like the replicate row action
+                    BulkAction::make('bulkReplicate')
+                        ->label(__('filament-actions::replicate.single.label'))
+                        ->icon('tabler-copy')
+                        ->requiresConfirmation()
+                        ->action(function (BulkAction $action, Collection $records) {
+                            $records->each(function (Invoice $record) {
+                                $replica = $record->replicate();
+                                $replica->invoiced_at = null;
+                                $replica->paid_at = null;
+                                $replica->save();
+                            });
+                            $action->successNotificationTitle(trans_choice('invoicesDuplicated', $records->count()));
+                        })
+                        ->deselectRecordsAfterCompletion(),
+                    DeleteBulkAction::make()->icon('tabler-trash')->label(__('filament-actions::delete.single.label')),
                 ])
                 ->icon('tabler-dots-vertical'),
             ])

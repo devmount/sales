@@ -393,6 +393,28 @@ class InvoiceResourceTest extends TestCase
         ]);
     }
 
+    #[Test]
+    public function it_duplicates_selected_invoices_without_positions_and_dates_via_bulk_action(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $paid = Invoice::factory()->finished()->create(['title' => 'Paid']);
+        $running = Invoice::factory()->active()->create(['title' => 'Running']);
+        Position::factory()->for($paid)->count(2)->create();
+
+        Livewire::test(ListInvoices::class, ['activeTab' => 'all'])
+            ->loadTable()
+            ->callTableBulkAction('bulkReplicate', [$paid, $running])
+            ->assertNotified(trans_choice('invoicesDuplicated', 2));
+
+        $this->assertDatabaseCount('invoices', 4);
+        $this->assertDatabaseCount('positions', 2);
+        $replica = Invoice::where('title', 'Paid')->whereKeyNot($paid->id)->sole();
+        $this->assertSame($paid->project_id, $replica->project_id);
+        $this->assertNull($replica->invoiced_at);
+        $this->assertNull($replica->paid_at);
+        $this->assertNotNull($paid->fresh()->paid_at);
+    }
+
     protected function setUp(): void
     {
         parent::setUp();
