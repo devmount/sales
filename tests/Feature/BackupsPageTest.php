@@ -4,9 +4,11 @@ namespace Tests\Feature;
 
 use App\Filament\Pages\Backups;
 use App\Jobs\CreateBackup;
+use App\Listeners\AddAppVersionToBackup;
 use App\Models\User;
 use Filament\Actions\Testing\TestAction;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
@@ -102,6 +104,8 @@ class BackupsPageTest extends TestCase
         foreach ($entries as $entry) {
             $zip->addFromString($entry, 'content');
         }
+        // Every backup contains the version file, which must not count as a file
+        $zip->addFromString(AddAppVersionToBackup::FILENAME, '2.13.0');
         $zip->close();
 
         // The other labels must not appear, e.g. through the buttons of the create modal
@@ -237,6 +241,102 @@ class BackupsPageTest extends TestCase
         $this->putBackup(40);
 
         $this->assertCount(1, Livewire::test(Backups::class)->instance()->healthIssues());
+    }
+
+    /**
+     * Put a password protected backup archive with the given app version on the faked backups disk
+     */
+    private function putRestorableBackup(string $version = '2.13.0', int $daysAgo = 0): string
+    {
+        $path = $this->putBackup($daysAgo);
+        $zip = new ZipArchive();
+        $zip->open(Storage::disk('backups')->path($path), ZipArchive::CREATE | ZipArchive::OVERWRITE);
+        $zip->addFromString('db-dumps/mysql-sales.sql', 'CREATE TABLE `notes` (`id` int);');
+        $zip->setEncryptionName('db-dumps/mysql-sales.sql', ZipArchive::EM_AES_256, 'secret');
+        $zip->addFromString(AddAppVersionToBackup::FILENAME, $version);
+        $zip->close();
+        return $path;
+    }
+
+    #[Test]
+    public function it_requires_a_confirmation_to_restore_a_backup(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $path = $this->putRestorableBackup();
+
+        Livewire::test(Backups::class)
+            ->loadTable()
+            ->callAction(TestAction::make('restore')->table($path), data: ['confirmRestore' => false])
+            ->assertHasActionErrors(['confirmRestore' => 'accepted']);
+    }
+
+    #[Test]
+    public function it_enables_the_restore_button_only_with_all_required_toggles(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $current = $this->putRestorableBackup();
+        $newer = $this->putRestorableBackup('99.0.0', daysAgo: 1);
+        $isSubmitDisabled = fn($test) => $test->instance()->getMountedAction()->getModalSubmitAction()->isDisabled();
+
+        $test = Livewire::test(Backups::class)->loadTable()->mountAction(TestAction::make('restore')->table($current));
+        $this->assertTrue($isSubmitDisabled($test));
+        $test->set('mountedActions.0.data.confirmRestore', true);
+        $this->assertFalse($isSubmitDisabled($test));
+
+        $test = Livewire::test(Backups::class)->loadTable()->mountAction(TestAction::make('restore')->table($newer));
+        $test->set('mountedActions.0.data.confirmRestore', true);
+        $this->assertTrue($isSubmitDisabled($test));
+        $test->set('mountedActions.0.data.acceptRisks', true);
+        $this->assertFalse($isSubmitDisabled($test));
+    }
+
+    #[Test]
+    public function it_requires_accepting_the_risks_only_for_a_backup_from_a_newer_version(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $current = $this->putRestorableBackup();
+        $newer = $this->putRestorableBackup('99.0.0', daysAgo: 1);
+
+        Livewire::test(Backups::class)
+            ->loadTable()
+            ->mountAction(TestAction::make('restore')->table($current))
+            ->assertSchemaComponentHidden('acceptRisks', 'mountedActionSchema0');
+
+        Livewire::test(Backups::class)
+            ->loadTable()
+            ->callAction(TestAction::make('restore')->table($newer), data: ['confirmRestore' => true])
+            ->assertHasActionErrors(['acceptRisks' => 'accepted']);
+    }
+
+    #[Test]
+    public function it_shows_the_error_if_a_restore_fails(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $path = $this->putRestorableBackup();
+
+        Livewire::test(Backups::class)
+            ->loadTable()
+            ->callAction(
+                TestAction::make('restore')->table($path),
+                data: ['password' => 'wrong', 'confirmRestore' => true],
+            )
+            ->assertHasNoActionErrors()
+            ->assertNotified(__('backupRestoreWrongPassword'));
+    }
+
+    #[Test]
+    public function it_uploads_a_backup_to_the_list(): void
+    {
+        $this->actingAs(User::factory()->create());
+
+        Livewire::test(Backups::class)
+            ->callAction('upload', data: [
+                'archive' => UploadedFile::fake()->create('2026-01-01-03-00-00.zip', 10, 'application/zip'),
+            ])
+            ->assertHasNoActionErrors()
+            ->assertNotified(__('backupUploaded'));
+
+        Storage::disk('backups')->assertExists(config('backup.backup.name') . '/2026-01-01-03-00-00.zip');
     }
 
     #[Test]
