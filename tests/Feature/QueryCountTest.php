@@ -93,11 +93,11 @@ class QueryCountTest extends TestCase
         }
     }
 
-    private function countQueries(string $component, bool $deferredTable, array $params = []): int
+    private function countQueries(string $component, bool $lazyLoadedTable, array $params = []): int
     {
         DB::flushQueryLog();
         $test = Livewire::test($component, $params);
-        if ($deferredTable) {
+        if ($lazyLoadedTable) {
             $test->call('loadTable');
         }
         $test->assertSuccessful();
@@ -132,16 +132,16 @@ class QueryCountTest extends TestCase
 
     #[Test]
     #[DataProvider('components')]
-    public function it_does_not_scale_queries_with_number_of_records(string $component, bool $deferredTable = false): void
+    public function it_does_not_scale_queries_with_number_of_records(string $component, bool $lazyLoadedTable = false): void
     {
         $this->actingAs(User::factory()->create());
         DB::enableQueryLog();
 
         $this->seedRecords(2);
-        $before = $this->countQueries($component, $deferredTable);
+        $before = $this->countQueries($component, $lazyLoadedTable);
 
         $this->seedRecords(3);
-        $after = $this->countQueries($component, $deferredTable);
+        $after = $this->countQueries($component, $lazyLoadedTable);
 
         $this->assertSame($before, $after, "$component query count grew from $before to $after");
     }

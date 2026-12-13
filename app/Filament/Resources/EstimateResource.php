@@ -98,7 +98,7 @@ class EstimateResource extends Resource
                     ->modalWidth(Width::TwoExtraLarge),
             ])
             ->emptyStateIcon('tabler-ban')
-            ->deferLoading();
+            ->lazyLoaded();
     }
 
     public static function getPages(): array

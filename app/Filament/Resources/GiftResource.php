@@ -97,7 +97,7 @@ class GiftResource extends Resource
             ])
             ->emptyStateIcon('tabler-ban')
             ->defaultSort('received_at', 'desc')
-            ->deferLoading();
+            ->lazyLoaded();
     }
 
     public static function getPages(): array

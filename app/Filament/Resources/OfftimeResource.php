@@ -88,7 +88,7 @@ class OfftimeResource extends Resource
             ])
             ->emptyStateIcon('tabler-ban')
             ->defaultSort('start', 'desc')
-            ->deferLoading();
+            ->lazyLoaded();
     }
 
     public static function getPages(): array

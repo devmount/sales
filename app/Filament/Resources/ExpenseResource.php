@@ -161,7 +161,7 @@ class ExpenseResource extends Resource
             ])
             ->emptyStateIcon('tabler-ban')
             ->defaultSort('expended_at', 'desc')
-            ->deferLoading();
+            ->lazyLoaded();
     }
 
     public static function getRelations(): array

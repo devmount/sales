@@ -287,7 +287,7 @@ class InvoiceResource extends Resource
             ])
             ->emptyStateIcon('tabler-ban')
             ->defaultSort('created_at', 'desc')
-            ->deferLoading();
+            ->lazyLoaded();
     }
 
     public static function getRelations(): array

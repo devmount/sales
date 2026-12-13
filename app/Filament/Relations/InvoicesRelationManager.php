@@ -125,8 +125,7 @@ class InvoicesRelationManager extends RelationManager
             ])
             ->emptyStateIcon('tabler-ban')
             ->defaultSort('created_at', 'desc')
-            ->deferLoading()
-            ->paginated(false);
+            ->lazyLoaded();
     }
 
     public static function getTitle(Model $ownerRecord, string $pageClass): string
