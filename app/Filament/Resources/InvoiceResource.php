@@ -17,6 +17,7 @@ use App\Services\InvoiceService;
 use Carbon\Carbon;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
+use Filament\Actions\BulkAction;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\CreateAction;
 use Filament\Actions\DeleteAction;
@@ -46,7 +47,9 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\HtmlString;
 use Illuminate\Support\Number;
 use Illuminate\View\ComponentAttributeBag;
+use Throwable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 
 class InvoiceResource extends Resource
 {
@@ -274,7 +277,91 @@ class InvoiceResource extends Resource
             ])
             ->toolbarActions([
                 BulkActionGroup::make([
-                    DeleteBulkAction::make()->icon('tabler-trash'),
+                    // Copy only the invoices themselves without positions and dates, like the replicate row action
+                    BulkAction::make('bulkReplicate')
+                        ->label(__('filament-actions::replicate.single.label'))
+                        ->icon('tabler-copy')
+                        ->requiresConfirmation()
+                        ->action(function (BulkAction $action, Collection $records) {
+                            $records->each(function (Invoice $record) {
+                                $replica = $record->replicate();
+                                $replica->invoiced_at = null;
+                                $replica->paid_at = null;
+                                $replica->save();
+                            });
+                            $action->successNotificationTitle(trans_choice('invoicesDuplicated', $records->count()));
+                        })
+                        ->deselectRecordsAfterCompletion(),
+                    // Generate documents one by one, so a single failing invoice doesn't abort the others
+                    BulkAction::make('bulkGenerate')
+                        ->label(__('generateInvoiceDocument'))
+                        ->icon('tabler-file-plus')
+                        ->action(function (BulkAction $action, Collection $records) {
+                            $records->each(function (Invoice $record) use ($action) {
+                                try {
+                                    InvoiceService::generateDocuments($record);
+                                } catch (Throwable $e) {
+                                    report($e);
+                                    $action->reportBulkProcessingFailure(
+                                        'generation_failed',
+                                        message: fn(int $failureCount) => trans_choice('invoiceDocumentsFailed', $failureCount),
+                                    );
+                                }
+                            });
+                            $action->successNotificationTitle(trans_choice('invoiceDocumentsGenerated', $records->count()));
+                        })
+                        ->failureNotificationTitle(fn(int $successCount) => trans_choice('invoiceDocumentsGenerated', $successCount))
+                        ->deselectRecordsAfterCompletion(),
+                    // Set the invoice date only for running invoices, like the issue row action, and skip the others
+                    BulkAction::make('bulkIssue')
+                        ->label(__('invoiceIssued'))
+                        ->icon('tabler-calendar-up')
+                        ->requiresConfirmation()
+                        ->action(function (BulkAction $action, Collection $records) {
+                            $records->each(function (Invoice $record) use ($action) {
+                                if ($record->status !== InvoiceStatus::RUNNING) {
+                                    $action->reportBulkProcessingFailure(
+                                        'not_running',
+                                        message: fn(int $failureCount) => trans_choice('invoicesSkippedNotRunning', $failureCount),
+                                    );
+                                    return;
+                                }
+                                $record->invoiced_at = now();
+                                $record->save();
+                            });
+                            $action->successNotificationTitle(trans_choice('invoicesIssued', $records->count()));
+                        })
+                        ->failureNotificationTitle(fn(int $successCount) => trans_choice('invoicesIssued', $successCount))
+                        ->deselectRecordsAfterCompletion(),
+                    // Set the entered payment date only for sent invoices, like the paid row action, and skip the others
+                    BulkAction::make('bulkPaid')
+                        ->label(__('invoicePaid'))
+                        ->icon('tabler-calendar-down')
+                        ->schema([
+                            DatePicker::make('paid_at')
+                                ->label(__('paidAt'))
+                                ->weekStartsOnMonday()
+                                ->suffixIcon('tabler-calendar-down')
+                                ->default(now())
+                                ->required(),
+                        ])
+                        ->action(function (BulkAction $action, Collection $records, array $data) {
+                            $records->each(function (Invoice $record) use ($action, $data) {
+                                if ($record->status !== InvoiceStatus::SENT) {
+                                    $action->reportBulkProcessingFailure(
+                                        'not_sent',
+                                        message: fn(int $failureCount) => trans_choice('invoicesSkippedNotSent', $failureCount),
+                                    );
+                                    return;
+                                }
+                                $record->paid_at = $data['paid_at'];
+                                $record->save();
+                            });
+                            $action->successNotificationTitle(trans_choice('invoicesPaid', $records->count()));
+                        })
+                        ->failureNotificationTitle(fn(int $successCount) => trans_choice('invoicesPaid', $successCount))
+                        ->deselectRecordsAfterCompletion(),
+                    DeleteBulkAction::make()->icon('tabler-trash')->label(__('filament-actions::delete.single.label')),
                 ])
                 ->icon('tabler-dots-vertical'),
             ])

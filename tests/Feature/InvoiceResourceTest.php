@@ -393,6 +393,101 @@ class InvoiceResourceTest extends TestCase
         ]);
     }
 
+    #[Test]
+    public function it_duplicates_selected_invoices_without_positions_and_dates_via_bulk_action(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $paid = Invoice::factory()->finished()->create(['title' => 'Paid']);
+        $running = Invoice::factory()->active()->create(['title' => 'Running']);
+        Position::factory()->for($paid)->count(2)->create();
+
+        Livewire::test(ListInvoices::class, ['activeTab' => 'all'])
+            ->loadTable()
+            ->callTableBulkAction('bulkReplicate', [$paid, $running])
+            ->assertNotified(trans_choice('invoicesDuplicated', 2));
+
+        $this->assertDatabaseCount('invoices', 4);
+        $this->assertDatabaseCount('positions', 2);
+        $replica = Invoice::where('title', 'Paid')->whereKeyNot($paid->id)->sole();
+        $this->assertSame($paid->project_id, $replica->project_id);
+        $this->assertNull($replica->invoiced_at);
+        $this->assertNull($replica->paid_at);
+        $this->assertNotNull($paid->fresh()->paid_at);
+    }
+
+    #[Test]
+    public function it_generates_documents_for_selected_invoices_via_bulk_action(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $invoices = Invoice::factory()->count(2)->create();
+
+        Livewire::test(ListInvoices::class, ['activeTab' => 'all'])
+            ->loadTable()
+            ->callTableBulkAction('bulkGenerate', $invoices)
+            ->assertNotified(trans_choice('invoiceDocumentsGenerated', 2));
+
+        foreach ($invoices as $invoice) {
+            $this->assertDatabaseHas('documents', [
+                'documentable_type' => Invoice::class,
+                'documentable_id' => $invoice->id,
+                'mime_type' => 'application/pdf',
+                'attachment_mime_type' => 'application/xml',
+            ]);
+        }
+    }
+
+    #[Test]
+    public function it_issues_only_running_invoices_via_bulk_action(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $running = Invoice::factory()->active()->count(2)->create();
+        $sent = Invoice::factory()->waiting()->create();
+        $sentInvoicedAt = $sent->invoiced_at;
+
+        Livewire::test(ListInvoices::class, ['activeTab' => 'all'])
+            ->loadTable()
+            ->callTableBulkAction('bulkIssue', [...$running, $sent])
+            ->assertNotified(trans_choice('invoicesIssued', 2));
+
+        foreach ($running as $invoice) {
+            $this->assertNotNull($invoice->fresh()->invoiced_at);
+        }
+        $this->assertEquals($sentInvoicedAt, $sent->fresh()->invoiced_at);
+    }
+
+    #[Test]
+    public function it_marks_only_sent_invoices_as_paid_via_bulk_action(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $sent = Invoice::factory()->waiting()->count(2)->create();
+        $running = Invoice::factory()->active()->create();
+
+        Livewire::test(ListInvoices::class, ['activeTab' => 'all'])
+            ->loadTable()
+            ->callTableBulkAction('bulkPaid', [...$sent, $running], data: ['paid_at' => '2026-12-01'])
+            ->assertHasNoFormErrors()
+            ->assertNotified(trans_choice('invoicesPaid', 2));
+
+        foreach ($sent as $invoice) {
+            $this->assertSame('2026-12-01', $invoice->fresh()->paid_at->format('Y-m-d'));
+        }
+        $this->assertNull($running->fresh()->paid_at);
+    }
+
+    #[Test]
+    public function it_requires_a_payment_date_for_the_paid_bulk_action(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $sent = Invoice::factory()->waiting()->create();
+
+        Livewire::test(ListInvoices::class, ['activeTab' => 'all'])
+            ->loadTable()
+            ->callTableBulkAction('bulkPaid', [$sent], data: ['paid_at' => null])
+            ->assertHasFormErrors(['paid_at' => 'required']);
+
+        $this->assertNull($sent->fresh()->paid_at);
+    }
+
     protected function setUp(): void
     {
         parent::setUp();
