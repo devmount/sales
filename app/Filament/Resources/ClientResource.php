@@ -155,7 +155,7 @@ class ClientResource extends Resource
             ])
             ->recordActions(ActionGroup::make([
                 EditAction::make()->icon('tabler-edit'),
-                self::contactAction()->disabled(fn(Client $record) => !boolval($record->email)),
+                self::contactAction(),
                 ReplicateAction::make()
                     ->icon('tabler-copy')
                     ->excludeAttributes(['api_config'])
@@ -219,12 +219,13 @@ class ClientResource extends Resource
     }
 
     /**
-     * Return an action to send an email to the client via a form in a slide over
+     * Return an action to send an email to the client via a form in a slide over, hidden if no email is given
      */
     public static function contactAction(): Action
     {
         return Action::make('kontaktieren')
             ->icon('tabler-mail')
+            ->hidden(fn(Client $record) => blank($record->email))
             ->schema(fn(Client $record) => [
                 TextInput::make('subject')
                     ->label(__('subject'))
