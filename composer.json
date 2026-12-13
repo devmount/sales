@@ -16,7 +16,8 @@
         "laravel/sanctum": "^4.0.0",
         "laravel/tinker": "^3",
         "laurentmuller/fpdf2": "^4.3.11",
-        "secondnetwork/blade-tabler-icons": "^3.21.0"
+        "secondnetwork/blade-tabler-icons": "^3.21.0",
+        "spatie/laravel-backup": "^10.5"
     },
     "require-dev": {
         "barryvdh/laravel-ide-helper": "^3.7",
