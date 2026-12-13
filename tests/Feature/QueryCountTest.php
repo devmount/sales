@@ -4,14 +4,23 @@ namespace Tests\Feature;
 
 use App\Enums\ExpenseCategory;
 use App\Enums\PricingUnit;
+use App\Filament\Relations\EstimatesRelationManager;
+use App\Filament\Relations\InvoicesRelationManager;
+use App\Filament\Relations\PositionsRelationManager;
+use App\Filament\Relations\ProjectsRelationManager;
+use App\Filament\Resources\ClientResource\Pages\EditClient;
 use App\Filament\Resources\ClientResource\Pages\ListClients;
 use App\Filament\Resources\ExpenseResource\Pages\ListExpenses;
+use App\Filament\Resources\InvoiceResource;
+use App\Filament\Resources\InvoiceResource\Pages\EditInvoice;
 use App\Filament\Resources\InvoiceResource\Pages\ListInvoices;
 use App\Filament\Resources\PositionResource\Widgets\RecentPositionsChart;
+use App\Filament\Resources\ProjectResource\Pages\EditProject;
 use App\Filament\Resources\ProjectResource\Pages\ListProjects;
 use App\Filament\Resources\ProjectResource\Widgets\CurrentProjects;
 use App\Filament\Widgets;
 use App\Models\Client;
+use App\Models\Estimate;
 use App\Models\Expense;
 use App\Models\Invoice;
 use App\Models\Position;
@@ -63,10 +72,31 @@ class QueryCountTest extends TestCase
         }
     }
 
-    private function countQueries(string $component, bool $deferredTable): int
+    /**
+     * Add a project with a waiting invoice to the client, and a waiting invoice, an estimate and positions to the
+     * given project and invoice, so every record-bound component gets more related records to render
+     */
+    private function seedRelatedRecords(Client $client, Project $project, Invoice $invoice, int $count): void
+    {
+        for ($i = 0; $i < $count; $i++) {
+            foreach ([$project, Project::factory()->for($client)->create()] as $p) {
+                $waiting = Invoice::factory()->for($p)->create([
+                    'pricing_unit' => PricingUnit::Hour,
+                    'transitory' => false,
+                    'invoiced_at' => now()->subDays(10),
+                    'paid_at' => null,
+                ]);
+                Position::factory()->for($waiting)->count(2)->create();
+            }
+            Position::factory()->for($invoice)->create();
+            Estimate::factory()->for($project)->create();
+        }
+    }
+
+    private function countQueries(string $component, bool $deferredTable, array $params = []): int
     {
         DB::flushQueryLog();
-        $test = Livewire::test($component);
+        $test = Livewire::test($component, $params);
         if ($deferredTable) {
             $test->call('loadTable');
         }
@@ -114,5 +144,71 @@ class QueryCountTest extends TestCase
         $after = $this->countQueries($component, $deferredTable);
 
         $this->assertSame($before, $after, "$component query count grew from $before to $after");
+    }
+
+    public static function recordComponents(): array
+    {
+        return [
+            'EditClient' => ['client', EditClient::class],
+            'EditProject' => ['project', EditProject::class],
+            'EditInvoice' => ['invoice', EditInvoice::class],
+            'ProjectsRelationManager' => ['client', ProjectsRelationManager::class, EditClient::class],
+            'InvoicesRelationManager (client)' => ['client', InvoicesRelationManager::class, EditClient::class],
+            'InvoicesRelationManager (project)' => ['project', InvoicesRelationManager::class, EditProject::class],
+            'EstimatesRelationManager' => ['project', EstimatesRelationManager::class, EditProject::class],
+            'PositionsRelationManager' => ['invoice', PositionsRelationManager::class, EditInvoice::class],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('recordComponents')]
+    public function it_does_not_scale_queries_with_number_of_related_records(
+        string $owner,
+        string $component,
+        ?string $pageClass = null,
+    ): void {
+        $this->actingAs(User::factory()->create());
+        DB::enableQueryLog();
+        $client = Client::factory()->create();
+        $project = Project::factory()->for($client)->create();
+        $invoice = Invoice::factory()->for($project)->create();
+        $record = compact('client', 'project', 'invoice')[$owner];
+        // Relation managers get the owner record, edit pages its key; fresh() avoids reusing loaded relations
+        $params = fn() => $pageClass
+            ? ['ownerRecord' => $record->fresh(), 'pageClass' => $pageClass]
+            : ['record' => $record->getKey()];
+
+        $this->seedRelatedRecords($client, $project, $invoice, 2);
+        $before = $this->countQueries($component, (bool) $pageClass, $params());
+
+        $this->seedRelatedRecords($client, $project, $invoice, 3);
+        $after = $this->countQueries($component, (bool) $pageClass, $params());
+
+        $this->assertSame($before, $after, "$component query count grew from $before to $after");
+    }
+
+    #[Test]
+    public function it_does_not_scale_navigation_badge_queries_with_number_of_waiting_invoices(): void
+    {
+        $this->actingAs(User::factory()->create());
+        DB::enableQueryLog();
+        $client = Client::factory()->create();
+        $project = Project::factory()->for($client)->create();
+        $invoice = Invoice::factory()->for($project)->create();
+        $countQueries = function (): int {
+            DB::flushQueryLog();
+            InvoiceResource::getNavigationBadge();
+            InvoiceResource::getNavigationBadgeColor();
+            InvoiceResource::getNavigationBadgeTooltip();
+            return count(DB::getQueryLog());
+        };
+
+        $this->seedRelatedRecords($client, $project, $invoice, 2);
+        $before = $countQueries();
+
+        $this->seedRelatedRecords($client, $project, $invoice, 3);
+        $after = $countQueries();
+
+        $this->assertSame($before, $after, "Navigation badge query count grew from $before to $after");
     }
 }
