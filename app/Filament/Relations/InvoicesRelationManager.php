@@ -64,7 +64,7 @@ class InvoicesRelationManager extends RelationManager
                 CreateAction::make()
                     ->icon('tabler-plus')
                     ->label(__('create'))
-                    ->schema(InvoiceResource::formFields(6, false))
+                    ->schema(InvoiceResource::formFields(false))
                     ->visible(fn(): bool => $this->getOwnerRecord() instanceof Project)
                     ->mountUsing(function (Schema $schema) {
                         $schema->fill();
@@ -80,13 +80,13 @@ class InvoicesRelationManager extends RelationManager
                 ActionGroup::make([
                     EditAction::make()
                         ->icon('tabler-edit')
-                        ->schema(InvoiceResource::formFields(6, false))
+                        ->schema(InvoiceResource::formFields(false))
                         ->slideOver()
                         ->modalWidth(Width::ExtraLarge)
                         ->after(fn() => $this->dispatch('refresh-page')),
                     ReplicateAction::make()
                         ->icon('tabler-copy')
-                        ->schema(InvoiceResource::formFields(6, false))
+                        ->schema(InvoiceResource::formFields(false))
                         ->slideOver()
                         ->modalWidth(Width::ExtraLarge)
                         ->after(fn() => $this->dispatch('refresh-page')),
@@ -108,7 +108,7 @@ class InvoicesRelationManager extends RelationManager
                 CreateAction::make()
                     ->icon('tabler-plus')
                     ->label(__('create'))
-                    ->schema(InvoiceResource::formFields(6, false))
+                    ->schema(InvoiceResource::formFields(false))
                     ->visible(fn(): bool => $this->getOwnerRecord() instanceof Project)
                     ->mountUsing(function (Schema $schema) {
                         $schema->fill();

@@ -73,15 +73,15 @@ class InvoiceResource extends Resource
     public static function form(Schema $schema): Schema
     {
         return $schema
-            ->columns(10)
+            ->columns(['lg' => 1, '2xl' => 12]) // Override the page's default of 2 columns from lg on
             ->components([
                 Section::make()
-                    ->columnSpan(['lg' => fn(?Invoice $record) => !$record?->project ? 10 : 8])
-                    ->schema(self::formFields(12, false)),
+                    ->columnSpan(['2xl' => fn(?Invoice $record) => !$record?->project ? 12 : 9])
+                    ->schema(self::formFields(false)),
                 Grid::make()
                     ->hidden(fn(?Invoice $record) => !$record?->project)
-                    ->columns(1)
-                    ->columnSpan(['lg' => 2])
+                    ->columns(['sm' => 2, 'xl' => 3, '2xl' => 1])
+                    ->columnSpan(['2xl' => 3])
                     ->schema(fn(?Invoice $record) => [
                         Stat::make('', new HtmlString(
                             '<span style="display: flex; align-items: center; gap: .5rem">'
@@ -97,10 +97,7 @@ class InvoiceResource extends Resource
                         ))
                             ->extraAttributes(['x-tooltip.raw' => e(__('editName', ['name' => $record->project?->client?->name]))])
                             ->url(ClientResource::getUrl('edit', ['record' => $record->project?->client])),
-                        Stat::make(trans_choice('project', 1), new HtmlString(
-                            '<span style="font-family: var(--font-family-mono), monospace">' . e($record->project?->progress_percent ?? '-') . '</span>',
-                        ))
-                            ->description($record->project?->hours . ' / ' . $record->project?->scope_with_label)
+                        ProjectResource::progressStat($record->project, __('projectProgress'))
                             ->extraAttributes(['x-tooltip.raw' => e(__('editName', ['name' => $record->project?->title]))])
                             ->url(ProjectResource::getUrl('edit', ['record' => $record->project])),
                         Stat::make(trans_choice('invoice', 1), $record->hours_formatted)
@@ -196,7 +193,7 @@ class InvoiceResource extends Resource
                             $record->invoiced_at = null;
                             $record->paid_at = null;
                         })
-                        ->schema(self::formFields(6, false))
+                        ->schema(self::formFields(false))
                         ->slideOver()
                         ->modalWidth(Width::ExtraLarge),
                     Action::make('generate')
@@ -284,7 +281,7 @@ class InvoiceResource extends Resource
             ->emptyStateActions([
                 CreateAction::make()
                     ->icon('tabler-plus')
-                    ->schema(self::formFields(6, false))
+                    ->schema(self::formFields(false))
                     ->slideOver()
                     ->modalWidth(Width::ExtraLarge),
             ])
@@ -331,10 +328,11 @@ class InvoiceResource extends Resource
 
     /**
      * Return a list of components containing form fields
+     * Columns depend on the container width: 1 column, 2 from @sm on and 4 from @3xl on
      */
-    public static function formFields(int $columns = 12, bool $useSection = true): array
+    public static function formFields(bool $useSection = true): array
     {
-        $half = intval($columns / ($columns > 6 ? 2 : 1));
+        $columns = ['@sm' => 2, '@3xl' => 4];
         $fields = [
             Select::make('project_id')
                 ->label(trans_choice('project', 1))
@@ -344,62 +342,58 @@ class InvoiceResource extends Resource
                 ->preload()
                 ->suffixIcon('tabler-package')
                 ->required()
-                ->columnSpan($half),
+                ->columnSpan(['@sm' => 2]),
             Toggle::make('transitory')
                 ->label(__('transitory'))
                 ->inline(false)
-                ->hintIcon('tabler-info-circle', __('invoice.onlyTransitory'))
-                ->columnSpan($half / 2),
+                ->extraAttributes(['style' => 'margin-block: .375rem']) // Center vertically with neighbouring inputs
+                ->hintIcon('tabler-info-circle', __('invoice.onlyTransitory')),
             Toggle::make('undated')
                 ->label(__('undated'))
                 ->inline(false)
-                ->hintIcon('tabler-info-circle', __('hidePositionsDate'))
-                ->columnSpan($half / 2),
+                ->extraAttributes(['style' => 'margin-block: .375rem']) // Center vertically with neighbouring inputs
+                ->hintIcon('tabler-info-circle', __('hidePositionsDate')),
             TextInput::make('title')
                 ->label(__('title'))
                 ->required()
-                ->columnSpan($half),
+                ->columnSpan(['@sm' => 2]),
             Textarea::make('description')
                 ->label(__('description'))
                 ->autosize()
                 ->maxLength(65535)
-                ->columnSpan($half),
+                ->columnSpan(['@sm' => 2]),
             TextInput::make('price')
                 ->label(__('price'))
                 ->numeric()
                 ->step(0.01)
                 ->minValue(0.01)
                 ->suffixIcon('tabler-currency-euro')
-                ->required()
-                ->columnSpan($half / 2),
+                ->required(),
             Select::make('pricing_unit')
                 ->label(__('pricingUnit'))
                 ->options(PricingUnit::class)
                 ->suffixIcon('tabler-clock-2')
-                ->required()
-                ->columnSpan($half / 2),
+                ->required(),
             TextInput::make('discount')
                 ->label(__('discount'))
                 ->numeric()
                 ->step(0.01)
                 ->minValue(0.01)
                 ->suffixIcon('tabler-currency-euro')
-                ->helperText(__('priceBeforeTax'))
-                ->columnSpan($half / 2),
+                ->helperText(__('priceBeforeTax')),
             TextInput::make('deduction')
                 ->label(__('deduction'))
                 ->numeric()
                 ->step(0.01)
                 ->minValue(0.01)
                 ->suffixIcon('tabler-currency-euro')
-                ->helperText(__('priceAfterTax'))
-                ->columnSpan($half / 2),
+                ->helperText(__('priceAfterTax')),
             Toggle::make('taxable')
                 ->label(__('taxable'))
                 ->inline(false)
+                ->extraAttributes(['style' => 'margin-block: .375rem']) // Center vertically with neighbouring inputs
                 ->default(true)
-                ->live()
-                ->columnSpan($half / 2),
+                ->live(),
             TextInput::make('vat_rate')
                 ->label(__('vatRate'))
                 ->numeric()
@@ -407,23 +401,20 @@ class InvoiceResource extends Resource
                 ->minValue(0.01)
                 ->default(0.19)
                 ->suffixIcon('tabler-receipt-tax')
-                ->hidden(fn(Get $get): bool => ! $get('taxable'))
-                ->columnSpan($half / 2),
+                ->hidden(fn(Get $get): bool => ! $get('taxable')),
             DatePicker::make('invoiced_at')
                 ->label(__('invoicedAt'))
                 ->weekStartsOnMonday()
-                ->suffixIcon('tabler-calendar-up')
-                ->columnSpan($half / 2),
+                ->suffixIcon('tabler-calendar-up'),
             DatePicker::make('paid_at')
                 ->label(__('paidAt'))
                 ->weekStartsOnMonday()
-                ->suffixIcon('tabler-calendar-down')
-                ->columnSpan($half / 2),
+                ->suffixIcon('tabler-calendar-down'),
         ];
 
         return $useSection
-            ? [Section::make()->columnSpan($columns)->schema($fields)->columns($columns)]
-            : [Grid::make($columns)->schema($fields)];
+            ? [Section::make()->columnSpanFull()->gridContainer()->schema($fields)->columns($columns)]
+            : [Grid::make()->gridContainer()->columns($columns)->schema($fields)];
     }
 
 }

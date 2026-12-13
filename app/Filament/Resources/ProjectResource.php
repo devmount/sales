@@ -71,12 +71,7 @@ class ProjectResource extends Resource
                     ->columns(['sm' => 2, '2xl' => 1])
                     ->columnSpan(['2xl' => 3])
                     ->schema(fn(?Project $record) => [
-                        Stat::make(__('progress'), new HtmlString(
-                            // Always show one decimal, as opposed to the project's progress_percent attribute
-                            '<span style="font-family: var(--font-family-mono), monospace">'
-                            . e($record?->scope > 0 ? Number::format($record->progress, 1) . ' %' : __('n/a')) . '</span>',
-                        ))
-                            ->description(Number::format($record?->hours ?? 0, 1) . ' / ' . $record?->scope_with_label),
+                        self::progressStat($record),
                         Stat::make(__('netRevenue'), new HtmlString(
                             '<span style="font-family: var(--font-family-mono), monospace">'
                             . e(Number::currency($record?->net ?? 0, 'eur')) . '</span>',
@@ -226,6 +221,19 @@ class ProjectResource extends Resource
     public static function getPluralModelLabel(): string
     {
         return trans_choice('project', 2);
+    }
+
+    /**
+     * Return a stat with the project progress and worked hours over scope
+     * Always shows one decimal, as opposed to the project's progress_percent attribute
+     */
+    public static function progressStat(?Project $project, ?string $label = null): Stat
+    {
+        return Stat::make($label ?? __('progress'), new HtmlString(
+            '<span style="font-family: var(--font-family-mono), monospace">'
+            . e($project?->scope > 0 ? Number::format($project->progress, 1) . ' %' : __('n/a')) . '</span>',
+        ))
+            ->description(Number::format($project?->hours ?? 0, 1) . ' / ' . $project?->scope_with_label);
     }
 
     /**
