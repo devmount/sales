@@ -88,7 +88,7 @@ class EstimatesRelationManager extends RelationManager
             ])
             ->toolbarActions([
                 BulkActionGroup::make([
-                    DeleteBulkAction::make()->icon('tabler-trash'),
+                    DeleteBulkAction::make()->icon('tabler-trash')->label(__('filament-actions::delete.single.label')),
                 ])
                 ->icon('tabler-dots-vertical'),
             ])

@@ -103,7 +103,7 @@ class InvoicesRelationManager extends RelationManager
             ])
             ->toolbarActions([
                 BulkActionGroup::make([
-                    DeleteBulkAction::make()->icon('tabler-trash')->after(fn() => $this->dispatch('refresh-page')),
+                    DeleteBulkAction::make()->icon('tabler-trash')->label(__('filament-actions::delete.single.label'))->after(fn() => $this->dispatch('refresh-page')),
                 ])
                 ->icon('tabler-dots-vertical'),
             ])
