@@ -236,3 +236,9 @@ textarea.position-limit {
     justify-content: space-between;
     align-items: center;
 }
+
+/* Faded gray icons, used via ->color('faded') as Filament only adds the class for unknown colors */
+.fi-ta-icon .fi-icon.fi-color-faded {
+    color: var(--gray-400);
+    opacity: 0.25;
+}

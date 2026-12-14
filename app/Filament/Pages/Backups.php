@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages;
 
+use App\Enums\BackupType;
 use App\Jobs\CreateBackup;
 use App\Listeners\AddAppVersionToBackup;
 use App\Services\BackupRestoreService;
@@ -20,12 +21,16 @@ use Filament\Schemas\Schema;
 use Filament\Support\Enums\FontFamily;
 use Filament\Support\Enums\IconSize;
 use Filament\Support\Enums\Width;
+use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
+use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Filament\Widgets\StatsOverviewWidget\Stat;
 use Illuminate\Contracts\Support\Htmlable;
+use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\HtmlString;
 use Illuminate\View\ComponentAttributeBag;
@@ -35,7 +40,6 @@ use Spatie\Backup\Config\MonitoredBackupsConfig;
 use Spatie\Backup\Helpers\Format;
 use Spatie\Backup\Tasks\Monitor\BackupDestinationStatus;
 use Spatie\Backup\Tasks\Monitor\BackupDestinationStatusFactory;
-use Symfony\Component\Process\ExecutableFinder;
 use Throwable;
 use ZipArchive;
 
@@ -86,29 +90,78 @@ class Backups extends Page implements HasTable
     public function table(Table $table): Table
     {
         return $table
-            ->records(fn(): array => $this->status()->backupDestination()->backups()
-                ->mapWithKeys(fn(Backup $backup) => [$backup->path() => [
-                    'path' => $backup->path(),
-                    'disk' => $this->status()->backupDestination()->diskName(),
-                    'date' => $backup->date(),
-                    'size' => Format::humanReadableSize($backup->sizeInBytes()),
-                    'type' => self::backupType($this->status()->backupDestination()->diskName(), $backup->path()),
-                ]])
-                ->all())
+            ->records(function (
+                int|string $page,
+                int|string $recordsPerPage,
+                ?string $sortColumn,
+                ?string $sortDirection,
+                ?array $filters,
+            ): LengthAwarePaginator {
+                $disk = $this->status()->backupDestination()->diskName();
+                // Newest first by default, as spatie lists them
+                $backups = $this->status()->backupDestination()->backups();
+                // Filtering opens all archives, unreadable ones are only listed without active filters
+                $type = $filters['type']['value'] ?? null;
+                $encrypted = $filters['encrypted']['value'] ?? null;
+                if (filled($type) || filled($encrypted)) {
+                    $backups = $backups->filter(function (Backup $backup) use ($disk, $type, $encrypted): bool {
+                        return (blank($type) || self::backupType($disk, $backup->path())?->value === $type)
+                            && (blank($encrypted) || self::isEncrypted($disk, $backup->path()) === ($encrypted === '1'));
+                    });
+                }
+                if ($sortColumn) {
+                    $backups = $backups->sortBy(fn(Backup $backup) => match ($sortColumn) {
+                        'path' => $backup->path(),
+                        'date' => $backup->date()->getTimestamp(),
+                        'size' => $backup->sizeInBytes(),
+                    }, descending: $sortDirection === 'desc');
+                }
+                $perPage = $recordsPerPage === 'all' ? max($backups->count(), 1) : (int) $recordsPerPage;
+                // Without filters, only archives of the current page are opened to read their content and encryption
+                $records = $backups->forPage($page, $perPage)
+                    ->mapWithKeys(fn(Backup $backup) => [$backup->path() => [
+                        'path' => $backup->path(),
+                        'disk' => $disk,
+                        'date' => $backup->date(),
+                        'size' => Format::humanReadableSize($backup->sizeInBytes()),
+                        'type' => self::backupType($disk, $backup->path()),
+                        'encrypted' => self::isEncrypted($disk, $backup->path()),
+                    ]])
+                    ->all();
+                return new LengthAwarePaginator($records, $backups->count(), $perPage, $page);
+            })
             ->columns([
-                TextColumn::make('path')->label(__('path'))->fontFamily(FontFamily::Mono),
+                TextColumn::make('path')->label(__('path'))->fontFamily(FontFamily::Mono)->sortable(),
                 TextColumn::make('disk')->label(__('storage'))->fontFamily(FontFamily::Mono),
-                TextColumn::make('date')->label(__('date'))->dateTime('j. F Y, H:i:s'),
-                TextColumn::make('type')
+                TextColumn::make('date')->label(__('date'))->dateTime('j. F Y, H:i:s')->sortable(),
+                // Icons for database and files, grayed out and without tooltip if not contained
+                IconColumn::make('type')
                     ->label(__('content'))
-                    ->formatStateUsing(fn(string $state) => match ($state) {
-                        'only-db' => __('backupOnlyDb'),
-                        'only-files' => __('backupOnlyFiles'),
-                        'db-and-files' => __('backupDbAndFiles'),
-                    })
+                    ->state(fn(array $record) => $record['type'] ? ['db', 'files'] : [])
+                    ->icon(fn(string $state) => $state === 'files' ? 'tabler-files' : 'tabler-database')
+                    ->color(fn(string $state, array $record) => self::contains($record['type'], $state) ? 'gray' : 'faded')
+                    ->tooltip(fn(string $state, array $record) => self::contains($record['type'], $state)
+                        ? $record['type']->getLabel()
+                        : null)
                     ->placeholder('-'),
-                TextColumn::make('size')->label(__('size'))->badge(),
+                IconColumn::make('encrypted')
+                    ->label('')
+                    ->icon(fn(?bool $state) => $state ? 'tabler-lock' : 'tabler-lock-open')
+                    ->color(fn(?bool $state) => $state ? 'success' : 'gray')
+                    ->tooltip(fn(?bool $state) => $state === null ? null : __($state ? 'backupEncrypted' : 'backupUnencrypted')),
+                TextColumn::make('size')->label(__('size'))->badge()->sortable(),
             ])
+            // Applied in records(), as the table has no query
+            ->filters([
+                SelectFilter::make('type')
+                    ->label(__('content'))
+                    ->options(BackupType::class),
+                SelectFilter::make('encrypted')
+                    ->label(__('encryption'))
+                    ->options(['1' => __('backupEncrypted'), '0' => __('backupUnencrypted')]),
+            ])
+            // Applied right away without an apply button
+            ->deferFilters(false)
             ->recordActions([
                 Action::make('download')
                     ->label('')
@@ -119,9 +172,11 @@ class Backups extends Page implements HasTable
                     ->label('')
                     ->tooltip(__('restoreBackup'))
                     ->icon('tabler-restore')
-                    ->color('warning')
+                    ->color('primary')
                     ->modalHeading(__('restoreBackup'))
-                    ->modalDescription(__('backupRestoreDescription'))
+                    ->modalDescription(fn(array $record) => __('backupRestoreDescription', [
+                        'content' => self::restoredContent($record['path']),
+                    ]))
                     ->modalIcon('tabler-restore')
                     ->modalIconColor('warning')
                     ->modalSubmitActionLabel(__('restoreBackup'))
@@ -186,34 +241,41 @@ class Backups extends Page implements HasTable
                 ->modalWidth(Width::Large)
                 ->modalSubmitAction(false)
                 ->modalCancelAction(false)
+                ->schema([
+                    // Without a password there is nothing to choose, backups are unencrypted anyway
+                    Toggle::make('encrypt')
+                        ->label(__('backupEncrypt'))
+                        ->default(true)
+                        ->visible(fn() => filled(config('backup.backup.password'))),
+                ])
                 ->modalFooterActions(fn(Action $action) => [
-                    $action->makeModalSubmitAction('onlyDb', ['type' => 'only-db'])->label(__('backupOnlyDb')),
-                    $action->makeModalSubmitAction('onlyFiles', ['type' => 'only-files'])->label(__('backupOnlyFiles')),
-                    $action->makeModalSubmitAction('dbAndFiles', ['type' => 'db-and-files'])
-                        ->label(__('backupDbAndFiles'))
+                    $action->makeModalSubmitAction('onlyDb', ['type' => BackupType::OnlyDb->value])
+                        ->label(BackupType::OnlyDb->getLabel()),
+                    $action->makeModalSubmitAction('onlyFiles', ['type' => BackupType::OnlyFiles->value])
+                        ->label(BackupType::OnlyFiles->getLabel()),
+                    $action->makeModalSubmitAction('dbAndFiles', ['type' => BackupType::DbAndFiles->value])
+                        ->label(BackupType::DbAndFiles->getLabel())
                         ->color('primary'),
                 ])
-                ->action(fn(array $arguments) => $this->create($arguments['type'] ?? 'db-and-files')),
+                ->action(fn(array $arguments, array $data) => $this->create(
+                    BackupType::from($arguments['type'] ?? BackupType::DbAndFiles->value),
+                    $data['encrypt'] ?? true,
+                )),
         ];
     }
 
     /**
-     * Queue a backup of the given type, unless the database dump binary needed for it is missing
+     * Queue a backup of the given type, optionally without encryption
      */
-    public function create(string $type): void
+    public function create(BackupType $type, bool $encrypt = true): void
     {
-        if ($type !== 'only-files' && ($binary = self::missingDumpBinary())) {
-            Notification::make()
-                ->title(__('backupDumpBinaryMissing', ['binary' => $binary]))
-                ->danger()
-                ->persistent()
-                ->send();
-            return;
-        }
-
         // With the sync queue the backup runs right away, so failures have to be caught here
         try {
-            CreateBackup::dispatch(onlyDb: $type === 'only-db', onlyFiles: $type === 'only-files');
+            CreateBackup::dispatch(
+                onlyDb: !$type->hasFiles(),
+                onlyFiles: !$type->hasDb(),
+                encrypt: $encrypt,
+            );
         } catch (Throwable $e) {
             report($e);
             Notification::make()->title(__('backupFailed'))->danger()->send();
@@ -227,7 +289,8 @@ class Backups extends Page implements HasTable
     }
 
     /**
-     * Form fields to restore a backup: optional password, confirmation and accepting a newer version
+     * Form fields to restore a backup: optional password (not for unencrypted archives), confirmation and accepting a
+     * newer version
      */
     private function restoreFields(string $path): array
     {
@@ -238,9 +301,10 @@ class Backups extends Page implements HasTable
                 ->label(__('password'))
                 ->password()
                 ->revealable()
-                ->helperText(__('backupRestorePasswordHint')),
+                ->helperText(__('backupRestorePasswordHint'))
+                ->visible(self::isEncrypted('backups', $path) !== false),
             Toggle::make('confirmRestore')
-                ->label(__('backupRestoreConfirm'))
+                ->label(__('backupRestoreConfirm', ['content' => self::restoredContent($path)]))
                 ->live()
                 ->accepted(),
             Toggle::make('acceptRisks')
@@ -253,6 +317,14 @@ class Backups extends Page implements HasTable
                 ->accepted()
                 ->visible($isFromNewerVersion),
         ];
+    }
+
+    /**
+     * Translated description of what restoring a backup replaces, everything if the archive is unreadable
+     */
+    private static function restoredContent(string $path): string
+    {
+        return (self::backupType('backups', $path) ?? BackupType::DbAndFiles)->getRestoredContent();
     }
 
     /**
@@ -283,7 +355,7 @@ class Backups extends Page implements HasTable
         $this->refreshBackups();
         Notification::make()->title(__('backupRestored', ['backup' => $safetyBackup]))->success()->persistent()->send();
 
-        if (!auth()->user()?->fresh()) {
+        if (!Auth::user()?->fresh()) {
             Filament::auth()->logout();
             session()->invalidate();
             $this->redirect(Filament::getLoginUrl());
@@ -343,7 +415,7 @@ class Backups extends Page implements HasTable
     }
 
     /**
-     * Reasons why backups are unhealthy: failed spatie health checks, a missing dump binary or a missing password
+     * Reasons why backups are unhealthy: failed spatie health checks or a missing password
      */
     public function healthIssues(): array
     {
@@ -351,9 +423,6 @@ class Backups extends Page implements HasTable
         $issues = $status->isHealthy()
             ? []
             : $status->getHealthCheckFailures()->map(fn($failure) => $failure->exception()->getMessage())->all();
-        if ($binary = self::missingDumpBinary()) {
-            $issues[] = __('backupDumpBinaryMissing', ['binary' => $binary]);
-        }
         if (blank(config('backup.backup.password'))) {
             $issues[] = __('backupPasswordMissing');
         }
@@ -363,7 +432,7 @@ class Backups extends Page implements HasTable
     /**
      * Content type of a backup archive derived from its entries (names are readable even if encrypted), null if unreadable
      */
-    public static function backupType(string $disk, string $path): ?string
+    public static function backupType(string $disk, string $path): ?BackupType
     {
         $zip = new ZipArchive();
         if ($zip->open(Storage::disk($disk)->path($path), ZipArchive::RDONLY) !== true) {
@@ -380,38 +449,35 @@ class Backups extends Page implements HasTable
             }
         }
         $zip->close();
-        return match (true) {
-            $hasDb && $hasFiles => 'db-and-files',
-            $hasDb => 'only-db',
-            $hasFiles => 'only-files',
-            default => null,
-        };
+        return BackupType::fromParts($hasDb, $hasFiles);
     }
 
     /**
-     * Name of the dump binary of a backed up database connection that can't be found, null if all are available
+     * Whether a backup of the given type contains the given part (db or files)
      */
-    public static function missingDumpBinary(): ?string
+    private static function contains(?BackupType $type, string $part): bool
     {
-        foreach (config('backup.backup.source.databases') as $name) {
-            $connection = config("database.connections.$name");
-            // Same binaries spatie/db-dumper uses, other drivers aren't checked
-            $binary = match ($connection['driver'] ?? null) {
-                'mysql' => 'mysqldump',
-                'mariadb' => 'mariadb-dump',
-                default => null,
-            };
-            if (!$binary) {
-                continue;
-            }
-            $path = $connection['dump']['dump_binary_path'] ?? null;
-            $found = $path
-                ? is_executable(rtrim($path, '/') . '/' . $binary)
-                : (new ExecutableFinder())->find($binary) !== null;
-            if (!$found) {
-                return $binary;
+        return (bool) ($part === 'db' ? $type?->hasDb() : $type?->hasFiles());
+    }
+
+    /**
+     * Whether the entries of a backup archive are encrypted (readable without password), null if unreadable or empty
+     */
+    public static function isEncrypted(string $disk, string $path): ?bool
+    {
+        $zip = new ZipArchive();
+        if ($zip->open(Storage::disk($disk)->path($path), ZipArchive::RDONLY) !== true) {
+            return null;
+        }
+        $encrypted = null;
+        for ($i = 0; $i < $zip->numFiles && $encrypted === null; $i++) {
+            $stat = $zip->statIndex($i);
+            // The version file is never encrypted and directories have no content to encrypt
+            if ($stat['name'] !== AddAppVersionToBackup::FILENAME && !str_ends_with($stat['name'], '/')) {
+                $encrypted = $stat['encryption_method'] !== ZipArchive::EM_NONE;
             }
         }
-        return null;
+        $zip->close();
+        return $encrypted;
     }
 }

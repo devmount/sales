@@ -41,7 +41,6 @@ Prerequisites:
 
 - PHP 8.5+
 - PHP extensions: mbstring, zip, xml, curl, dom, intl, mysql
-- `mysqldump` (or `mariadb-dump` for the `mariadb` driver) for backups
 - Composer 2.5+
 
 ```bash
@@ -71,6 +70,7 @@ ddev artisan backup:run           # create a backup of database and files
 ddev artisan backup:run --only-db # or only the database (--only-files for only the files)
 ddev artisan backup:list          # list backups with their health status
 ddev artisan backup:clean         # remove old backups according to the cleanup strategy
+ddev artisan backup:restore Sales/2026-01-01-03-00-00.zip # restore a backup (--password to enter a different archive password)
 ```
 
 ## External API
@@ -121,7 +121,7 @@ Laravel's scheduler creates a backup every Monday and removes old ones daily at 
 
 If your hoster's cron jobs only accept the path of a PHP script, use `/path/to/sales/cron.php` instead, which runs the scheduler the same way.
 
-Restoring replaces the database and all files with the content of the backup, after creating a safety backup of the current state. Uploads are limited to 100 MB and by PHP's `upload_max_filesize` and `post_max_size`. To restore manually, unpack the archive (e.g. `7z x backup.zip`), import the SQL dump from `db-dumps/` and copy `private/` and `public/` back to `storage/app`.
+Restoring replaces the database and/or files contained in the backup, after creating a safety backup of the same parts. Uploads are limited to 100 MB and by PHP's `upload_max_filesize` and `post_max_size`. If the app is unusable, e.g. after a restore that failed or was interrupted, restore the safety backup on the server with `php artisan backup:restore <path>`. To restore manually, unpack the archive (e.g. `7z x backup.zip`), import the SQL dump from `db-dumps/` and copy `private/` and `public/` back to `storage/app`.
 
 ## Development
 

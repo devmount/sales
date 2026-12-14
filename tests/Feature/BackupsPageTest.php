@@ -16,6 +16,7 @@ use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use RuntimeException;
+use Spatie\Backup\Config\Config;
 use Tests\TestCase;
 use ZipArchive;
 
@@ -31,24 +32,6 @@ class BackupsPageTest extends TestCase
         $path = config('backup.backup.name') . '/' . now()->subDays($daysAgo)->format('Y-m-d-H-i-s') . '.zip';
         Storage::disk('backups')->put($path, 'backup');
         return $path;
-    }
-
-    /**
-     * Point the dump binary of the backed up database connection to a directory with or without a fake binary
-     */
-    private function withDumpBinary(bool $available): void
-    {
-        $directory = sys_get_temp_dir() . '/' . uniqid('dump-binary-') . '/';
-        if ($available) {
-            mkdir($directory);
-            touch($directory . 'mysqldump');
-            chmod($directory . 'mysqldump', 0755);
-        }
-        $connection = config('backup.backup.source.databases')[0];
-        config([
-            "database.connections.$connection.driver" => 'mysql',
-            "database.connections.$connection.dump.dump_binary_path" => $directory,
-        ]);
     }
 
     protected function setUp(): void
@@ -84,6 +67,87 @@ class BackupsPageTest extends TestCase
             ->assertSee($path);
     }
 
+    #[Test]
+    public function it_paginates_the_backups(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $paths = array_map(fn(int $daysAgo) => $this->putBackup($daysAgo), range(0, 10));
+        $perPage = Livewire::test(Backups::class)->instance()->getTableRecordsPerPage();
+        $this->assertLessThan(count($paths), $perPage);
+
+        // Newest backups come first
+        Livewire::test(Backups::class)
+            ->loadTable()
+            ->assertSee(array_slice($paths, 0, $perPage))
+            ->assertDontSee(array_slice($paths, $perPage));
+    }
+
+    public static function sortings(): array
+    {
+        // Backups of two days ago (300 bytes), one day ago (100 bytes) and a safety backup of three days ago (200 bytes)
+        return [
+            'path' => ['path', ['twoDays', 'oneDay', 'safety']],
+            'date' => ['date', ['safety', 'twoDays', 'oneDay']],
+            'size' => ['size', ['oneDay', 'safety', 'twoDays']],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('sortings')]
+    public function it_sorts_the_backups(string $column, array $ascending): void
+    {
+        $this->actingAs(User::factory()->create());
+        $paths = [
+            'twoDays' => $this->putBackup(2),
+            'oneDay' => $this->putBackup(1),
+            'safety' => config('backup.backup.name') . '/before-restore-' . now()->format('Y-m-d-H-i-s') . '.zip',
+        ];
+        Storage::disk('backups')->put($paths['twoDays'], str_repeat('x', 300));
+        Storage::disk('backups')->put($paths['oneDay'], str_repeat('x', 100));
+        Storage::disk('backups')->put($paths['safety'], str_repeat('x', 200));
+        // The date of safety backups comes from the file, as their name doesn't match spatie's format
+        touch(Storage::disk('backups')->path($paths['safety']), now()->subDays(3)->getTimestamp());
+        $expected = array_map(fn(string $key) => $paths[$key], $ascending);
+
+        $test = Livewire::test(Backups::class)->loadTable()->sortTable($column);
+        $this->assertSame($expected, $test->instance()->getTableRecords()->keys()->all());
+        $test->sortTable($column, 'desc');
+        $this->assertSame(array_reverse($expected), $test->instance()->getTableRecords()->keys()->all());
+    }
+
+    public static function filters(): array
+    {
+        return [
+            'only db' => ['type', 'only-db', ['db']],
+            'only files' => ['type', 'only-files', ['files']],
+            'db and files' => ['type', 'db-and-files', []],
+            'encrypted' => ['encrypted', '1', ['db']],
+            'unencrypted' => ['encrypted', '0', ['files']],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('filters')]
+    public function it_filters_the_backups(string $filter, string $value, array $expected): void
+    {
+        $this->actingAs(User::factory()->create());
+        $paths = ['db' => $this->putBackup(1), 'files' => $this->putBackup(2), 'unreadable' => $this->putBackup(3)];
+        $zip = new ZipArchive();
+        $zip->open(Storage::disk('backups')->path($paths['db']), ZipArchive::CREATE | ZipArchive::OVERWRITE);
+        $zip->addFromString('db-dumps/mysql-sales.sql', 'content');
+        $zip->setEncryptionName('db-dumps/mysql-sales.sql', ZipArchive::EM_AES_256, 'secret');
+        $zip->close();
+        $zip->open(Storage::disk('backups')->path($paths['files']), ZipArchive::CREATE | ZipArchive::OVERWRITE);
+        $zip->addFromString('private/documents/invoice.pdf', 'content');
+        $zip->close();
+        $keys = fn($test) => $test->instance()->getTableRecords()->keys()->all();
+
+        $test = Livewire::test(Backups::class)->loadTable();
+        $this->assertSame(array_values($paths), $keys($test));
+        $test->filterTable($filter, $value);
+        $this->assertSame(array_map(fn(string $key) => $paths[$key], $expected), $keys($test));
+    }
+
     public static function backupContents(): array
     {
         return [
@@ -116,6 +180,71 @@ class BackupsPageTest extends TestCase
             ->assertDontSee(array_map(fn(string $key) => __($key), $otherLabels));
     }
 
+    #[Test]
+    public function it_grays_out_the_icon_of_a_part_not_contained_in_a_backup(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $path = $this->putBackup();
+        $zip = new ZipArchive();
+        $zip->open(Storage::disk('backups')->path($path), ZipArchive::CREATE | ZipArchive::OVERWRITE);
+        $zip->addFromString('private/documents/invoice.pdf', 'content');
+        $zip->close();
+
+        $page = Livewire::test(Backups::class)->loadTable()->instance();
+        $column = $page->getTable()->getColumn('type')->record($page->getTableRecords()->first());
+
+        $this->assertSame(['db', 'files'], $column->getState());
+        // Styled in app.css
+        $this->assertSame('faded', $column->getColor('db'));
+        $this->assertNull($column->getTooltip('db'));
+        $this->assertSame('gray', $column->getColor('files'));
+        $this->assertSame(__('backupOnlyFiles'), $column->getTooltip('files'));
+    }
+
+    public static function encryptionStates(): array
+    {
+        return [
+            'encrypted' => [true, 'backupEncrypted', 'backupUnencrypted'],
+            'unencrypted' => [false, 'backupUnencrypted', 'backupEncrypted'],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('encryptionStates')]
+    public function it_shows_whether_a_backup_is_encrypted(bool $encrypted, string $label, string $otherLabel): void
+    {
+        $this->actingAs(User::factory()->create());
+        $path = $this->putBackup();
+        $zip = new ZipArchive();
+        $zip->open(Storage::disk('backups')->path($path), ZipArchive::CREATE | ZipArchive::OVERWRITE);
+        // The unencrypted version file and directories come first and must be ignored
+        $zip->addFromString(AddAppVersionToBackup::FILENAME, '2.13.0');
+        $zip->addEmptyDir('private');
+        $zip->addFromString('db-dumps/mysql-sales.sql', 'content');
+        if ($encrypted) {
+            $zip->setEncryptionName('db-dumps/mysql-sales.sql', ZipArchive::EM_AES_256, 'secret');
+        }
+        $zip->close();
+
+        $this->assertSame($encrypted, Backups::isEncrypted('backups', $path));
+        Livewire::test(Backups::class)
+            ->loadTable()
+            ->assertSee(__($label))
+            ->assertDontSee(__($otherLabel));
+    }
+
+    #[Test]
+    public function it_shows_no_encryption_state_for_an_unreadable_backup(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $path = $this->putBackup();
+
+        $this->assertNull(Backups::isEncrypted('backups', $path));
+        Livewire::test(Backups::class)
+            ->loadTable()
+            ->assertDontSee([__('backupEncrypted'), __('backupUnencrypted')]);
+    }
+
     public static function backupTypes(): array
     {
         return [
@@ -130,7 +259,6 @@ class BackupsPageTest extends TestCase
     public function it_queues_a_backup_of_the_chosen_type(string $button, bool $onlyDb, bool $onlyFiles): void
     {
         Queue::fake();
-        $this->withDumpBinary(true);
         $this->actingAs(User::factory()->create());
         $type = ['onlyDb' => 'only-db', 'onlyFiles' => 'only-files', 'dbAndFiles' => 'db-and-files'][$button];
 
@@ -140,46 +268,64 @@ class BackupsPageTest extends TestCase
 
         Queue::assertPushed(
             CreateBackup::class,
-            fn(CreateBackup $job) => $job->onlyDb === $onlyDb && $job->onlyFiles === $onlyFiles,
+            fn(CreateBackup $job) => $job->onlyDb === $onlyDb && $job->onlyFiles === $onlyFiles && $job->encrypt,
         );
+    }
+
+    #[Test]
+    public function it_queues_an_unencrypted_backup_if_encryption_is_disabled(): void
+    {
+        Queue::fake();
+        $this->actingAs(User::factory()->create());
+
+        Livewire::test(Backups::class)
+            ->callAction('create', data: ['encrypt' => false], arguments: ['type' => 'only-db']);
+
+        Queue::assertPushed(CreateBackup::class, fn(CreateBackup $job) => !$job->encrypt);
+    }
+
+    #[Test]
+    public function it_shows_the_encryption_toggle_only_with_a_password(): void
+    {
+        $this->actingAs(User::factory()->create());
+        Livewire::test(Backups::class)
+            ->mountAction('create')
+            ->assertFormFieldVisible('encrypt');
+
+        config(['backup.backup.password' => null]);
+        Livewire::test(Backups::class)
+            ->mountAction('create')
+            ->assertFormFieldHidden('encrypt');
+    }
+
+    #[Test]
+    public function it_creates_an_encrypted_or_unencrypted_backup_and_keeps_the_password(): void
+    {
+        // Resolve spatie's config first, as a previous backup in the same request or worker would
+        app(Config::class);
+
+        (new CreateBackup(onlyDb: true, encrypt: false))->handle();
+        $this->assertSame('secret', config('backup.backup.password'));
+        // Archive names have a precision of seconds
+        $this->travel(1)->seconds();
+        (new CreateBackup(onlyDb: true))->handle();
+
+        $backups = Storage::disk('backups')->allFiles(config('backup.backup.name'));
+        sort($backups);
+        $this->assertCount(2, $backups);
+        $this->assertFalse(Backups::isEncrypted('backups', $backups[0]));
+        $this->assertTrue(Backups::isEncrypted('backups', $backups[1]));
     }
 
     #[Test]
     public function it_notifies_about_a_failing_backup(): void
     {
         Artisan::shouldReceive('call')->once()->andReturn(1);
-        $this->withDumpBinary(true);
         $this->actingAs(User::factory()->create());
 
         Livewire::test(Backups::class)
             ->callAction('create', arguments: ['type' => 'db-and-files'])
             ->assertNotified(__('backupFailed'));
-    }
-
-    #[Test]
-    public function it_does_not_queue_a_database_backup_if_the_dump_binary_is_missing(): void
-    {
-        Queue::fake();
-        $this->withDumpBinary(false);
-        $this->actingAs(User::factory()->create());
-
-        Livewire::test(Backups::class)
-            ->callAction('create', arguments: ['type' => 'only-db'])
-            ->assertNotified(__('backupDumpBinaryMissing', ['binary' => 'mysqldump']));
-
-        Queue::assertNothingPushed();
-    }
-
-    #[Test]
-    public function it_still_queues_a_files_only_backup_if_the_dump_binary_is_missing(): void
-    {
-        Queue::fake();
-        $this->withDumpBinary(false);
-        $this->actingAs(User::factory()->create());
-
-        Livewire::test(Backups::class)->callAction('create', arguments: ['type' => 'only-files']);
-
-        Queue::assertPushed(CreateBackup::class);
     }
 
     #[Test]
@@ -210,10 +356,9 @@ class BackupsPageTest extends TestCase
     }
 
     #[Test]
-    public function it_is_healthy_with_a_recent_encrypted_backup_and_an_available_dump_binary(): void
+    public function it_is_healthy_with_a_recent_encrypted_backup(): void
     {
         $this->actingAs(User::factory()->create());
-        $this->withDumpBinary(true);
         $this->putBackup(1);
 
         $this->assertSame([], Livewire::test(Backups::class)->instance()->healthIssues());
@@ -223,7 +368,6 @@ class BackupsPageTest extends TestCase
     public function it_is_unhealthy_without_an_archive_password(): void
     {
         $this->actingAs(User::factory()->create());
-        $this->withDumpBinary(true);
         $this->putBackup(1);
         config(['backup.backup.password' => null]);
 
@@ -237,7 +381,6 @@ class BackupsPageTest extends TestCase
     public function it_is_unhealthy_if_the_newest_backup_is_too_old(): void
     {
         $this->actingAs(User::factory()->create());
-        $this->withDumpBinary(true);
         $this->putBackup(40);
 
         $this->assertCount(1, Livewire::test(Backups::class)->instance()->healthIssues());
@@ -246,16 +389,54 @@ class BackupsPageTest extends TestCase
     /**
      * Put a password protected backup archive with the given app version on the faked backups disk
      */
-    private function putRestorableBackup(string $version = '2.13.0', int $daysAgo = 0): string
+    private function putRestorableBackup(string $version = '2.13.0', int $daysAgo = 0, bool $encrypted = true): string
     {
         $path = $this->putBackup($daysAgo);
         $zip = new ZipArchive();
         $zip->open(Storage::disk('backups')->path($path), ZipArchive::CREATE | ZipArchive::OVERWRITE);
         $zip->addFromString('db-dumps/mysql-sales.sql', 'CREATE TABLE `notes` (`id` int);');
-        $zip->setEncryptionName('db-dumps/mysql-sales.sql', ZipArchive::EM_AES_256, 'secret');
+        if ($encrypted) {
+            $zip->setEncryptionName('db-dumps/mysql-sales.sql', ZipArchive::EM_AES_256, 'secret');
+        }
         $zip->addFromString(AddAppVersionToBackup::FILENAME, $version);
         $zip->close();
         return $path;
+    }
+
+    #[Test]
+    public function it_names_only_the_replaced_content_in_the_restore_modal(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $path = $this->putRestorableBackup();
+        $content = __('backupRestoreContentDb');
+
+        $test = Livewire::test(Backups::class)->loadTable()->mountAction(TestAction::make('restore')->table($path));
+
+        $this->assertSame(
+            __('backupRestoreDescription', ['content' => $content]),
+            $test->instance()->getMountedAction()->getModalDescription(),
+        );
+        $test->assertFormFieldExists(
+            'confirmRestore',
+            fn($field) => $field->getLabel() === __('backupRestoreConfirm', ['content' => $content]),
+        );
+    }
+
+    #[Test]
+    public function it_asks_for_a_restore_password_only_for_encrypted_backups(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $encrypted = $this->putRestorableBackup();
+        $unencrypted = $this->putRestorableBackup(daysAgo: 1, encrypted: false);
+
+        Livewire::test(Backups::class)
+            ->loadTable()
+            ->mountAction(TestAction::make('restore')->table($encrypted))
+            ->assertFormFieldVisible('password');
+        Livewire::test(Backups::class)
+            ->loadTable()
+            ->mountAction(TestAction::make('restore')->table($unencrypted))
+            ->assertFormFieldHidden('password');
     }
 
     #[Test]
