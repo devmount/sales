@@ -47,7 +47,7 @@ class BackupRestoreService
     }
 
     /**
-     * Replace the database and files with the content of a backup archive on the backups disk
+     * Replace the database and/or files with the content of a backup archive on the backups disk
      * Returns the name of the safety backup created before, which holds the previous state
      */
     public static function restore(string $path, ?string $password, bool $allowNewerVersion = false): string
@@ -63,7 +63,12 @@ class BackupRestoreService
         $directory = self::extract($path, $password ?: config('backup.backup.password'));
 
         try {
+            // Only the parts contained in the archive are replaced, so a database only backup keeps the current files
             $dump = self::dumpFile($directory);
+            $hasFiles = self::hasFiles($directory);
+            if (!$dump && !$hasFiles) {
+                throw new RuntimeException(__('backupRestoreEmpty'));
+            }
 
             $safetyBackup = 'before-restore-' . now()->format('Y-m-d-H-i-s') . '.zip';
             if (Artisan::call('backup:run', ['--filename' => $safetyBackup]) !== 0) {
@@ -72,9 +77,13 @@ class BackupRestoreService
 
             try {
                 Artisan::call('down');
-                self::importDump($dump);
-                Artisan::call('migrate', ['--force' => true]);
-                self::restoreFiles($directory);
+                if ($dump) {
+                    self::importDump($dump);
+                    Artisan::call('migrate', ['--force' => true]);
+                }
+                if ($hasFiles) {
+                    self::restoreFiles($directory);
+                }
             } catch (Throwable $e) {
                 throw new RuntimeException(
                     __('backupRestoreFailed', ['error' => $e->getMessage(), 'backup' => $safetyBackup]),
@@ -118,6 +127,10 @@ class BackupRestoreService
                 $entries[] = $name;
             }
         }
+        if (empty($entries)) {
+            $zip->close();
+            throw new RuntimeException(__('backupRestoreEmpty'));
+        }
         $directory = storage_path('app/backup-temp/restore-' . uniqid());
         File::ensureDirectoryExists($directory);
         // Extracting fails for encrypted entries if the password is missing or wrong
@@ -132,11 +145,15 @@ class BackupRestoreService
 
     /**
      * The single SQL dump of an extracted backup, which must not need the mysql client (no DELIMITER blocks)
+     * Null for a files only backup without dump
      */
-    private static function dumpFile(string $directory): string
+    private static function dumpFile(string $directory): ?string
     {
         $dumps = File::glob("$directory/db-dumps/*.sql");
-        if (count($dumps) !== 1) {
+        if (empty($dumps)) {
+            return null;
+        }
+        if (count($dumps) > 1) {
             throw new RuntimeException(__('backupRestoreInvalidDump'));
         }
         foreach (new SplFileObject($dumps[0]) as $line) {
@@ -145,6 +162,19 @@ class BackupRestoreService
             }
         }
         return $dumps[0];
+    }
+
+    /**
+     * Whether an extracted backup contains files of the storage disks, false for a database only backup
+     */
+    private static function hasFiles(string $directory): bool
+    {
+        foreach (self::FILE_DISKS as $folder) {
+            if (File::isDirectory("$directory/$folder")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

@@ -127,7 +127,9 @@ class Backups extends Page implements HasTable
                     ->icon('tabler-restore')
                     ->color('primary')
                     ->modalHeading(__('restoreBackup'))
-                    ->modalDescription(__('backupRestoreDescription'))
+                    ->modalDescription(fn(array $record) => __('backupRestoreDescription', [
+                        'content' => self::restoredContent($record['path']),
+                    ]))
                     ->modalIcon('tabler-restore')
                     ->modalIconColor('warning')
                     ->modalSubmitActionLabel(__('restoreBackup'))
@@ -253,7 +255,7 @@ class Backups extends Page implements HasTable
                 ->helperText(__('backupRestorePasswordHint'))
                 ->visible(self::isEncrypted('backups', $path) !== false),
             Toggle::make('confirmRestore')
-                ->label(__('backupRestoreConfirm'))
+                ->label(__('backupRestoreConfirm', ['content' => self::restoredContent($path)]))
                 ->live()
                 ->accepted(),
             Toggle::make('acceptRisks')
@@ -266,6 +268,18 @@ class Backups extends Page implements HasTable
                 ->accepted()
                 ->visible($isFromNewerVersion),
         ];
+    }
+
+    /**
+     * Translated description of what restoring a backup replaces, everything if the archive is unreadable
+     */
+    private static function restoredContent(string $path): string
+    {
+        return __(match (self::backupType('backups', $path)) {
+            'only-db' => 'backupRestoreContentDb',
+            'only-files' => 'backupRestoreContentFiles',
+            default => 'backupRestoreContentDbAndFiles',
+        });
     }
 
     /**

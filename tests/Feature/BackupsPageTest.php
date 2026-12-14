@@ -302,6 +302,25 @@ class BackupsPageTest extends TestCase
     }
 
     #[Test]
+    public function it_names_only_the_replaced_content_in_the_restore_modal(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $path = $this->putRestorableBackup();
+        $content = __('backupRestoreContentDb');
+
+        $test = Livewire::test(Backups::class)->loadTable()->mountAction(TestAction::make('restore')->table($path));
+
+        $this->assertSame(
+            __('backupRestoreDescription', ['content' => $content]),
+            $test->instance()->getMountedAction()->getModalDescription(),
+        );
+        $test->assertFormFieldExists(
+            'confirmRestore',
+            fn($field) => $field->getLabel() === __('backupRestoreConfirm', ['content' => $content]),
+        );
+    }
+
+    #[Test]
     public function it_asks_for_a_restore_password_only_for_encrypted_backups(): void
     {
         $this->actingAs(User::factory()->create());

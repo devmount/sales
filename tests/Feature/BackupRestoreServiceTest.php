@@ -126,6 +126,46 @@ class BackupRestoreServiceTest extends TestCase
     }
 
     #[Test]
+    public function it_keeps_the_files_when_restoring_a_database_only_backup(): void
+    {
+        $this->mockRestore();
+        Storage::disk('local')->put('documents/current.pdf', 'current document');
+
+        BackupRestoreService::restore($this->putArchive(['db-dumps/mysql-sales.sql' => self::DUMP]), null);
+
+        $this->assertSame(['backup:run', 'down', 'dropAllTables', 'migrate', 'up'], $this->commands);
+        Storage::disk('local')->assertExists('documents/current.pdf');
+    }
+
+    #[Test]
+    public function it_keeps_the_database_when_restoring_a_files_only_backup(): void
+    {
+        $this->mockRestore();
+        Storage::disk('local')->put('documents/current.pdf', 'current document');
+
+        BackupRestoreService::restore($this->putArchive(['private/documents/new.pdf' => 'new document']), null);
+
+        $this->assertSame(['backup:run', 'down', 'up'], $this->commands);
+        $this->assertSame([], $this->statements);
+        Storage::disk('local')->assertMissing('documents/current.pdf');
+        $this->assertSame('new document', Storage::disk('local')->get('documents/new.pdf'));
+    }
+
+    #[Test]
+    public function it_rejects_a_backup_without_dump_and_files_without_changing_anything(): void
+    {
+        $this->mockRestore();
+
+        try {
+            BackupRestoreService::restore($this->putArchive(['other.txt' => 'other']), null);
+            $this->fail('No exception thrown');
+        } catch (RuntimeException $e) {
+            $this->assertSame(__('backupRestoreEmpty'), $e->getMessage());
+        }
+        $this->assertSame([], $this->commands);
+    }
+
+    #[Test]
     public function it_rejects_a_backup_from_a_newer_version(): void
     {
         $this->mockRestore();
