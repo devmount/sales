@@ -67,6 +67,21 @@ class BackupsPageTest extends TestCase
             ->assertSee($path);
     }
 
+    #[Test]
+    public function it_paginates_the_backups(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $paths = array_map(fn(int $daysAgo) => $this->putBackup($daysAgo), range(0, 10));
+        $perPage = Livewire::test(Backups::class)->instance()->getTableRecordsPerPage();
+        $this->assertLessThan(count($paths), $perPage);
+
+        // Newest backups come first
+        Livewire::test(Backups::class)
+            ->loadTable()
+            ->assertSee(array_slice($paths, 0, $perPage))
+            ->assertDontSee(array_slice($paths, $perPage));
+    }
+
     public static function backupContents(): array
     {
         return [
@@ -97,6 +112,22 @@ class BackupsPageTest extends TestCase
             ->loadTable()
             ->assertSee(__($label))
             ->assertDontSee(array_map(fn(string $key) => __($key), $otherLabels));
+    }
+
+    #[Test]
+    public function it_aligns_the_files_icon_of_a_files_only_backup_with_a_hidden_placeholder(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $path = $this->putBackup();
+        $zip = new ZipArchive();
+        $zip->open(Storage::disk('backups')->path($path), ZipArchive::CREATE | ZipArchive::OVERWRITE);
+        $zip->addFromString('private/documents/invoice.pdf', 'content');
+        $zip->close();
+
+        $html = Livewire::test(Backups::class)->loadTable()->html();
+
+        $this->assertSame(1, preg_match('#backup-content-files-only[^>]*>(.*?)</div>#s', $html, $cell));
+        $this->assertSame(2, substr_count($cell[1], '<svg'));
     }
 
     public static function encryptionStates(): array

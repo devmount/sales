@@ -236,3 +236,8 @@ textarea.position-limit {
     justify-content: space-between;
     align-items: center;
 }
+
+/* Invisible placeholder icon of files only backups, keeps their files icon aligned with the other rows */
+.backup-content-files-only > :first-child {
+    visibility: hidden;
+}

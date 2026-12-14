@@ -27,6 +27,7 @@ use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Table;
 use Filament\Widgets\StatsOverviewWidget\Stat;
 use Illuminate\Contracts\Support\Htmlable;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\HtmlString;
 use Illuminate\View\ComponentAttributeBag;
@@ -86,26 +87,46 @@ class Backups extends Page implements HasTable
     public function table(Table $table): Table
     {
         return $table
-            ->records(fn(): array => $this->status()->backupDestination()->backups()
-                ->mapWithKeys(fn(Backup $backup) => [$backup->path() => [
-                    'path' => $backup->path(),
-                    'disk' => $this->status()->backupDestination()->diskName(),
-                    'date' => $backup->date(),
-                    'size' => Format::humanReadableSize($backup->sizeInBytes()),
-                    'type' => self::backupType($this->status()->backupDestination()->diskName(), $backup->path()),
-                    'encrypted' => self::isEncrypted($this->status()->backupDestination()->diskName(), $backup->path()),
-                ]])
-                ->all())
+            ->records(function (int|string $page, int|string $recordsPerPage): LengthAwarePaginator {
+                $backups = $this->status()->backupDestination()->backups();
+                $perPage = $recordsPerPage === 'all' ? max($backups->count(), 1) : (int) $recordsPerPage;
+                // Only archives of the current page are opened to read their content and encryption
+                $records = $backups->forPage($page, $perPage)
+                    ->mapWithKeys(fn(Backup $backup) => [$backup->path() => [
+                        'path' => $backup->path(),
+                        'disk' => $this->status()->backupDestination()->diskName(),
+                        'date' => $backup->date(),
+                        'size' => Format::humanReadableSize($backup->sizeInBytes()),
+                        'type' => self::backupType($this->status()->backupDestination()->diskName(), $backup->path()),
+                        'encrypted' => self::isEncrypted($this->status()->backupDestination()->diskName(), $backup->path()),
+                    ]])
+                    ->all();
+                return new LengthAwarePaginator($records, $backups->count(), $perPage, $page);
+            })
             ->columns([
                 TextColumn::make('path')->label(__('path'))->fontFamily(FontFamily::Mono),
                 TextColumn::make('disk')->label(__('storage'))->fontFamily(FontFamily::Mono),
                 TextColumn::make('date')->label(__('date'))->dateTime('j. F Y, H:i:s'),
-                TextColumn::make('type')
+                // One icon per contained part, the tooltip names the whole content
+                IconColumn::make('type')
                     ->label(__('content'))
-                    ->formatStateUsing(fn(string $state) => match ($state) {
+                    ->state(fn(array $record) => match ($record['type']) {
+                        'only-db' => ['db'],
+                        // Hidden placeholder first, so files icons are aligned in all rows
+                        'only-files' => ['', 'files'],
+                        'db-and-files' => ['db', 'files'],
+                        default => [],
+                    })
+                    ->extraAttributes(fn(array $record) => $record['type'] === 'only-files'
+                        ? ['class' => 'backup-content-files-only']
+                        : [])
+                    ->icon(fn(string $state) => $state === 'files' ? 'tabler-files' : 'tabler-database')
+                    ->color('gray')
+                    ->tooltip(fn(array $record) => match ($record['type']) {
                         'only-db' => __('backupOnlyDb'),
                         'only-files' => __('backupOnlyFiles'),
                         'db-and-files' => __('backupDbAndFiles'),
+                        default => null,
                     })
                     ->placeholder('-'),
                 IconColumn::make('encrypted')
