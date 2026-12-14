@@ -36,6 +36,9 @@ class BackupRestoreServiceTest extends TestCase
     // SQL statements executed during a restore, in order
     private array $statements = [];
 
+    // Options of the safety backup created during a restore
+    private array $safetyBackupOptions = [];
+
     /**
      * Create an AES encrypted backup archive on the faked backups disk and return its path
      */
@@ -70,8 +73,11 @@ class BackupRestoreServiceTest extends TestCase
      */
     private function mockRestore(int $backupExitCode = 0, ?string $importError = null): void
     {
-        Artisan::shouldReceive('call')->andReturnUsing(function (string $command) use ($backupExitCode) {
+        Artisan::shouldReceive('call')->andReturnUsing(function (string $command, array $options = []) use ($backupExitCode) {
             $this->commands[] = $command;
+            if ($command === 'backup:run') {
+                $this->safetyBackupOptions = $options;
+            }
             return $command === 'backup:run' ? $backupExitCode : 0;
         });
         Schema::shouldReceive('dropAllTables')->andReturnUsing(fn() => $this->commands[] = 'dropAllTables');
@@ -115,6 +121,10 @@ class BackupRestoreServiceTest extends TestCase
 
         $this->assertStringStartsWith('before-restore-', $safetyBackup);
         $this->assertSame(['backup:run', 'down', 'dropAllTables', 'migrate', 'up'], $this->commands);
+        $this->assertSame(
+            ['--filename' => $safetyBackup, '--only-db' => false, '--only-files' => false],
+            $this->safetyBackupOptions,
+        );
         // Statements are split at line ends only, so semicolons and escaped line breaks inside values are kept
         $this->assertCount(4, $this->statements);
         $this->assertStringContainsString("(1,'a; b'),(2,'line\\nbreak;');", $this->statements[3]);
@@ -134,6 +144,8 @@ class BackupRestoreServiceTest extends TestCase
         BackupRestoreService::restore($this->putArchive(['db-dumps/mysql-sales.sql' => self::DUMP]), null);
 
         $this->assertSame(['backup:run', 'down', 'dropAllTables', 'migrate', 'up'], $this->commands);
+        $this->assertTrue($this->safetyBackupOptions['--only-db']);
+        $this->assertFalse($this->safetyBackupOptions['--only-files']);
         Storage::disk('local')->assertExists('documents/current.pdf');
     }
 
@@ -146,6 +158,8 @@ class BackupRestoreServiceTest extends TestCase
         BackupRestoreService::restore($this->putArchive(['private/documents/new.pdf' => 'new document']), null);
 
         $this->assertSame(['backup:run', 'down', 'up'], $this->commands);
+        $this->assertFalse($this->safetyBackupOptions['--only-db']);
+        $this->assertTrue($this->safetyBackupOptions['--only-files']);
         $this->assertSame([], $this->statements);
         Storage::disk('local')->assertMissing('documents/current.pdf');
         $this->assertSame('new document', Storage::disk('local')->get('documents/new.pdf'));

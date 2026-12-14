@@ -71,7 +71,9 @@ class BackupRestoreService
             }
 
             $safetyBackup = 'before-restore-' . now()->format('Y-m-d-H-i-s') . '.zip';
-            if (Artisan::call('backup:run', ['--filename' => $safetyBackup]) !== 0) {
+            // The safety backup only needs to hold what is replaced
+            $safetyOptions = ['--filename' => $safetyBackup, '--only-db' => !$hasFiles, '--only-files' => !$dump];
+            if (Artisan::call('backup:run', $safetyOptions) !== 0) {
                 throw new RuntimeException(__('backupRestoreSafetyFailed'));
             }
 
