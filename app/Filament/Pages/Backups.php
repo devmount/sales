@@ -30,6 +30,7 @@ use Filament\Tables\Table;
 use Filament\Widgets\StatsOverviewWidget\Stat;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\HtmlString;
 use Illuminate\View\ComponentAttributeBag;
@@ -354,7 +355,7 @@ class Backups extends Page implements HasTable
         $this->refreshBackups();
         Notification::make()->title(__('backupRestored', ['backup' => $safetyBackup]))->success()->persistent()->send();
 
-        if (!auth()->user()?->fresh()) {
+        if (!Auth::user()?->fresh()) {
             Filament::auth()->logout();
             session()->invalidate();
             $this->redirect(Filament::getLoginUrl());
