@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages;
 
+use App\Enums\BackupType;
 use App\Jobs\CreateBackup;
 use App\Listeners\AddAppVersionToBackup;
 use App\Services\BackupRestoreService;
@@ -49,13 +50,6 @@ use function Filament\Support\generate_icon_html;
 class Backups extends Page implements HasTable
 {
     use InteractsWithTable;
-
-    // Translation keys of the backup types
-    private const TYPE_LABELS = [
-        'only-db' => 'backupOnlyDb',
-        'only-files' => 'backupOnlyFiles',
-        'db-and-files' => 'backupDbAndFiles',
-    ];
 
     protected static string|\BackedEnum|null $navigationIcon = 'tabler-database-export';
     protected static ?int $navigationSort = 100;
@@ -110,7 +104,7 @@ class Backups extends Page implements HasTable
                 $encrypted = $filters['encrypted']['value'] ?? null;
                 if (filled($type) || filled($encrypted)) {
                     $backups = $backups->filter(function (Backup $backup) use ($disk, $type, $encrypted): bool {
-                        return (blank($type) || self::backupType($disk, $backup->path()) === $type)
+                        return (blank($type) || self::backupType($disk, $backup->path())?->value === $type)
                             && (blank($encrypted) || self::isEncrypted($disk, $backup->path()) === ($encrypted === '1'));
                     });
                 }
@@ -146,7 +140,7 @@ class Backups extends Page implements HasTable
                     ->icon(fn(string $state) => $state === 'files' ? 'tabler-files' : 'tabler-database')
                     ->color(fn(string $state, array $record) => self::contains($record['type'], $state) ? 'gray' : 'faded')
                     ->tooltip(fn(string $state, array $record) => self::contains($record['type'], $state)
-                        ? __(self::TYPE_LABELS[$record['type']])
+                        ? $record['type']->getLabel()
                         : null)
                     ->placeholder('-'),
                 IconColumn::make('encrypted')
@@ -160,7 +154,7 @@ class Backups extends Page implements HasTable
             ->filters([
                 SelectFilter::make('type')
                     ->label(__('content'))
-                    ->options(array_map(fn(string $key) => __($key), self::TYPE_LABELS)),
+                    ->options(BackupType::class),
                 SelectFilter::make('encrypted')
                     ->label(__('encryption'))
                     ->options(['1' => __('backupEncrypted'), '0' => __('backupUnencrypted')]),
@@ -254,14 +248,16 @@ class Backups extends Page implements HasTable
                         ->visible(fn() => filled(config('backup.backup.password'))),
                 ])
                 ->modalFooterActions(fn(Action $action) => [
-                    $action->makeModalSubmitAction('onlyDb', ['type' => 'only-db'])->label(__('backupOnlyDb')),
-                    $action->makeModalSubmitAction('onlyFiles', ['type' => 'only-files'])->label(__('backupOnlyFiles')),
-                    $action->makeModalSubmitAction('dbAndFiles', ['type' => 'db-and-files'])
-                        ->label(__('backupDbAndFiles'))
+                    $action->makeModalSubmitAction('onlyDb', ['type' => BackupType::OnlyDb->value])
+                        ->label(BackupType::OnlyDb->getLabel()),
+                    $action->makeModalSubmitAction('onlyFiles', ['type' => BackupType::OnlyFiles->value])
+                        ->label(BackupType::OnlyFiles->getLabel()),
+                    $action->makeModalSubmitAction('dbAndFiles', ['type' => BackupType::DbAndFiles->value])
+                        ->label(BackupType::DbAndFiles->getLabel())
                         ->color('primary'),
                 ])
                 ->action(fn(array $arguments, array $data) => $this->create(
-                    $arguments['type'] ?? 'db-and-files',
+                    BackupType::from($arguments['type'] ?? BackupType::DbAndFiles->value),
                     $data['encrypt'] ?? true,
                 )),
         ];
@@ -270,13 +266,13 @@ class Backups extends Page implements HasTable
     /**
      * Queue a backup of the given type, optionally without encryption
      */
-    public function create(string $type, bool $encrypt = true): void
+    public function create(BackupType $type, bool $encrypt = true): void
     {
         // With the sync queue the backup runs right away, so failures have to be caught here
         try {
             CreateBackup::dispatch(
-                onlyDb: $type === 'only-db',
-                onlyFiles: $type === 'only-files',
+                onlyDb: !$type->hasFiles(),
+                onlyFiles: !$type->hasDb(),
                 encrypt: $encrypt,
             );
         } catch (Throwable $e) {
@@ -327,11 +323,7 @@ class Backups extends Page implements HasTable
      */
     private static function restoredContent(string $path): string
     {
-        return __(match (self::backupType('backups', $path)) {
-            'only-db' => 'backupRestoreContentDb',
-            'only-files' => 'backupRestoreContentFiles',
-            default => 'backupRestoreContentDbAndFiles',
-        });
+        return (self::backupType('backups', $path) ?? BackupType::DbAndFiles)->getRestoredContent();
     }
 
     /**
@@ -439,7 +431,7 @@ class Backups extends Page implements HasTable
     /**
      * Content type of a backup archive derived from its entries (names are readable even if encrypted), null if unreadable
      */
-    public static function backupType(string $disk, string $path): ?string
+    public static function backupType(string $disk, string $path): ?BackupType
     {
         $zip = new ZipArchive();
         if ($zip->open(Storage::disk($disk)->path($path), ZipArchive::RDONLY) !== true) {
@@ -456,20 +448,15 @@ class Backups extends Page implements HasTable
             }
         }
         $zip->close();
-        return match (true) {
-            $hasDb && $hasFiles => 'db-and-files',
-            $hasDb => 'only-db',
-            $hasFiles => 'only-files',
-            default => null,
-        };
+        return BackupType::fromParts($hasDb, $hasFiles);
     }
 
     /**
      * Whether a backup of the given type contains the given part (db or files)
      */
-    private static function contains(?string $type, string $part): bool
+    private static function contains(?BackupType $type, string $part): bool
     {
-        return $type === 'db-and-files' || $type === "only-$part";
+        return (bool) ($part === 'db' ? $type?->hasDb() : $type?->hasFiles());
     }
 
     /**

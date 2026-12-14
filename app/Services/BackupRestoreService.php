@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\BackupType;
 use App\Listeners\AddAppVersionToBackup;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
@@ -65,25 +66,29 @@ class BackupRestoreService
         try {
             // Only the parts contained in the archive are replaced, so a database only backup keeps the current files
             $dump = self::dumpFile($directory);
-            $hasFiles = self::hasFiles($directory);
-            if (!$dump && !$hasFiles) {
+            $type = BackupType::fromParts($dump !== null, self::hasFiles($directory));
+            if (!$type) {
                 throw new RuntimeException(__('backupRestoreEmpty'));
             }
 
             $safetyBackup = 'before-restore-' . now()->format('Y-m-d-H-i-s') . '.zip';
             // The safety backup only needs to hold what is replaced
-            $safetyOptions = ['--filename' => $safetyBackup, '--only-db' => !$hasFiles, '--only-files' => !$dump];
+            $safetyOptions = [
+                '--filename' => $safetyBackup,
+                '--only-db' => !$type->hasFiles(),
+                '--only-files' => !$type->hasDb(),
+            ];
             if (Artisan::call('backup:run', $safetyOptions) !== 0) {
                 throw new RuntimeException(__('backupRestoreSafetyFailed'));
             }
 
             try {
                 Artisan::call('down');
-                if ($dump) {
+                if ($type->hasDb()) {
                     self::importDump($dump);
                     Artisan::call('migrate', ['--force' => true]);
                 }
-                if ($hasFiles) {
+                if ($type->hasFiles()) {
                     self::restoreFiles($directory);
                 }
             } catch (Throwable $e) {
