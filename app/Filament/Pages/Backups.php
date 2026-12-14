@@ -238,7 +238,8 @@ class Backups extends Page implements HasTable
     }
 
     /**
-     * Form fields to restore a backup: optional password, confirmation and accepting a newer version
+     * Form fields to restore a backup: optional password (not for unencrypted archives), confirmation and accepting a
+     * newer version
      */
     private function restoreFields(string $path): array
     {
@@ -249,7 +250,8 @@ class Backups extends Page implements HasTable
                 ->label(__('password'))
                 ->password()
                 ->revealable()
-                ->helperText(__('backupRestorePasswordHint')),
+                ->helperText(__('backupRestorePasswordHint'))
+                ->visible(self::isEncrypted('backups', $path) !== false),
             Toggle::make('confirmRestore')
                 ->label(__('backupRestoreConfirm'))
                 ->live()

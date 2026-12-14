@@ -287,16 +287,35 @@ class BackupsPageTest extends TestCase
     /**
      * Put a password protected backup archive with the given app version on the faked backups disk
      */
-    private function putRestorableBackup(string $version = '2.13.0', int $daysAgo = 0): string
+    private function putRestorableBackup(string $version = '2.13.0', int $daysAgo = 0, bool $encrypted = true): string
     {
         $path = $this->putBackup($daysAgo);
         $zip = new ZipArchive();
         $zip->open(Storage::disk('backups')->path($path), ZipArchive::CREATE | ZipArchive::OVERWRITE);
         $zip->addFromString('db-dumps/mysql-sales.sql', 'CREATE TABLE `notes` (`id` int);');
-        $zip->setEncryptionName('db-dumps/mysql-sales.sql', ZipArchive::EM_AES_256, 'secret');
+        if ($encrypted) {
+            $zip->setEncryptionName('db-dumps/mysql-sales.sql', ZipArchive::EM_AES_256, 'secret');
+        }
         $zip->addFromString(AddAppVersionToBackup::FILENAME, $version);
         $zip->close();
         return $path;
+    }
+
+    #[Test]
+    public function it_asks_for_a_restore_password_only_for_encrypted_backups(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $encrypted = $this->putRestorableBackup();
+        $unencrypted = $this->putRestorableBackup(daysAgo: 1, encrypted: false);
+
+        Livewire::test(Backups::class)
+            ->loadTable()
+            ->mountAction(TestAction::make('restore')->table($encrypted))
+            ->assertFormFieldVisible('password');
+        Livewire::test(Backups::class)
+            ->loadTable()
+            ->mountAction(TestAction::make('restore')->table($unencrypted))
+            ->assertFormFieldHidden('password');
     }
 
     #[Test]
