@@ -20,6 +20,7 @@ use Filament\Schemas\Schema;
 use Filament\Support\Enums\FontFamily;
 use Filament\Support\Enums\IconSize;
 use Filament\Support\Enums\Width;
+use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
@@ -92,6 +93,7 @@ class Backups extends Page implements HasTable
                     'date' => $backup->date(),
                     'size' => Format::humanReadableSize($backup->sizeInBytes()),
                     'type' => self::backupType($this->status()->backupDestination()->diskName(), $backup->path()),
+                    'encrypted' => self::isEncrypted($this->status()->backupDestination()->diskName(), $backup->path()),
                 ]])
                 ->all())
             ->columns([
@@ -106,6 +108,11 @@ class Backups extends Page implements HasTable
                         'db-and-files' => __('backupDbAndFiles'),
                     })
                     ->placeholder('-'),
+                IconColumn::make('encrypted')
+                    ->label('')
+                    ->icon(fn(?bool $state) => $state ? 'tabler-lock' : 'tabler-lock-open')
+                    ->color(fn(?bool $state) => $state ? 'success' : 'gray')
+                    ->tooltip(fn(?bool $state) => $state === null ? null : __($state ? 'backupEncrypted' : 'backupUnencrypted')),
                 TextColumn::make('size')->label(__('size'))->badge(),
             ])
             ->recordActions([
@@ -118,7 +125,7 @@ class Backups extends Page implements HasTable
                     ->label('')
                     ->tooltip(__('restoreBackup'))
                     ->icon('tabler-restore')
-                    ->color('warning')
+                    ->color('primary')
                     ->modalHeading(__('restoreBackup'))
                     ->modalDescription(__('backupRestoreDescription'))
                     ->modalIcon('tabler-restore')
@@ -373,5 +380,26 @@ class Backups extends Page implements HasTable
             $hasFiles => 'only-files',
             default => null,
         };
+    }
+
+    /**
+     * Whether the entries of a backup archive are encrypted (readable without password), null if unreadable or empty
+     */
+    public static function isEncrypted(string $disk, string $path): ?bool
+    {
+        $zip = new ZipArchive();
+        if ($zip->open(Storage::disk($disk)->path($path), ZipArchive::RDONLY) !== true) {
+            return null;
+        }
+        $encrypted = null;
+        for ($i = 0; $i < $zip->numFiles && $encrypted === null; $i++) {
+            $stat = $zip->statIndex($i);
+            // The version file is never encrypted and directories have no content to encrypt
+            if ($stat['name'] !== AddAppVersionToBackup::FILENAME && !str_ends_with($stat['name'], '/')) {
+                $encrypted = $stat['encryption_method'] !== ZipArchive::EM_NONE;
+            }
+        }
+        $zip->close();
+        return $encrypted;
     }
 }

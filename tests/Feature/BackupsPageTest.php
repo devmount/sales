@@ -98,6 +98,50 @@ class BackupsPageTest extends TestCase
             ->assertDontSee(array_map(fn(string $key) => __($key), $otherLabels));
     }
 
+    public static function encryptionStates(): array
+    {
+        return [
+            'encrypted' => [true, 'backupEncrypted', 'backupUnencrypted'],
+            'unencrypted' => [false, 'backupUnencrypted', 'backupEncrypted'],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('encryptionStates')]
+    public function it_shows_whether_a_backup_is_encrypted(bool $encrypted, string $label, string $otherLabel): void
+    {
+        $this->actingAs(User::factory()->create());
+        $path = $this->putBackup();
+        $zip = new ZipArchive();
+        $zip->open(Storage::disk('backups')->path($path), ZipArchive::CREATE | ZipArchive::OVERWRITE);
+        // The unencrypted version file and directories come first and must be ignored
+        $zip->addFromString(AddAppVersionToBackup::FILENAME, '2.13.0');
+        $zip->addEmptyDir('private');
+        $zip->addFromString('db-dumps/mysql-sales.sql', 'content');
+        if ($encrypted) {
+            $zip->setEncryptionName('db-dumps/mysql-sales.sql', ZipArchive::EM_AES_256, 'secret');
+        }
+        $zip->close();
+
+        $this->assertSame($encrypted, Backups::isEncrypted('backups', $path));
+        Livewire::test(Backups::class)
+            ->loadTable()
+            ->assertSee(__($label))
+            ->assertDontSee(__($otherLabel));
+    }
+
+    #[Test]
+    public function it_shows_no_encryption_state_for_an_unreadable_backup(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $path = $this->putBackup();
+
+        $this->assertNull(Backups::isEncrypted('backups', $path));
+        Livewire::test(Backups::class)
+            ->loadTable()
+            ->assertDontSee([__('backupEncrypted'), __('backupUnencrypted')]);
+    }
+
     public static function backupTypes(): array
     {
         return [
