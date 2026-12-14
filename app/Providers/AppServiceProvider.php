@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Services\MysqlDumper;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\DateTimePicker;
@@ -22,6 +23,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\HtmlString;
 use Illuminate\Support\Number;
 use Illuminate\Support\ServiceProvider;
+use Spatie\Backup\Tasks\Backup\DbDumperFactory;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -46,6 +48,10 @@ class AppServiceProvider extends ServiceProvider
 
         // Filament only saves valid data to models so the models can be unguarded safely
         Model::unguard();
+
+        // Dump databases with PHP for backups, as some hosts don't allow executing mysqldump
+        DbDumperFactory::extend('mysql', fn() => new MysqlDumper());
+        DbDumperFactory::extend('mariadb', fn() => new MysqlDumper());
 
         // Allow uploading backup archives up to 100 MB (Livewire's default limit is 12 MB)
         config(['livewire.temporary_file_upload.rules' => ['required', 'file', 'max:102400']]);
