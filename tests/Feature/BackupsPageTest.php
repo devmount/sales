@@ -82,6 +82,39 @@ class BackupsPageTest extends TestCase
             ->assertDontSee(array_slice($paths, $perPage));
     }
 
+    public static function sortings(): array
+    {
+        // Backups of two days ago (300 bytes), one day ago (100 bytes) and a safety backup of three days ago (200 bytes)
+        return [
+            'path' => ['path', ['twoDays', 'oneDay', 'safety']],
+            'date' => ['date', ['safety', 'twoDays', 'oneDay']],
+            'size' => ['size', ['oneDay', 'safety', 'twoDays']],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('sortings')]
+    public function it_sorts_the_backups(string $column, array $ascending): void
+    {
+        $this->actingAs(User::factory()->create());
+        $paths = [
+            'twoDays' => $this->putBackup(2),
+            'oneDay' => $this->putBackup(1),
+            'safety' => config('backup.backup.name') . '/before-restore-' . now()->format('Y-m-d-H-i-s') . '.zip',
+        ];
+        Storage::disk('backups')->put($paths['twoDays'], str_repeat('x', 300));
+        Storage::disk('backups')->put($paths['oneDay'], str_repeat('x', 100));
+        Storage::disk('backups')->put($paths['safety'], str_repeat('x', 200));
+        // The date of safety backups comes from the file, as their name doesn't match spatie's format
+        touch(Storage::disk('backups')->path($paths['safety']), now()->subDays(3)->getTimestamp());
+        $expected = array_map(fn(string $key) => $paths[$key], $ascending);
+
+        $test = Livewire::test(Backups::class)->loadTable()->sortTable($column);
+        $this->assertSame($expected, $test->instance()->getTableRecords()->keys()->all());
+        $test->sortTable($column, 'desc');
+        $this->assertSame(array_reverse($expected), $test->instance()->getTableRecords()->keys()->all());
+    }
+
     public static function backupContents(): array
     {
         return [

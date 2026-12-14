@@ -94,8 +94,21 @@ class Backups extends Page implements HasTable
     public function table(Table $table): Table
     {
         return $table
-            ->records(function (int|string $page, int|string $recordsPerPage): LengthAwarePaginator {
+            ->records(function (
+                int|string $page,
+                int|string $recordsPerPage,
+                ?string $sortColumn,
+                ?string $sortDirection,
+            ): LengthAwarePaginator {
+                // Newest first by default, as spatie lists them
                 $backups = $this->status()->backupDestination()->backups();
+                if ($sortColumn) {
+                    $backups = $backups->sortBy(fn(Backup $backup) => match ($sortColumn) {
+                        'path' => $backup->path(),
+                        'date' => $backup->date()->getTimestamp(),
+                        'size' => $backup->sizeInBytes(),
+                    }, descending: $sortDirection === 'desc');
+                }
                 $perPage = $recordsPerPage === 'all' ? max($backups->count(), 1) : (int) $recordsPerPage;
                 // Only archives of the current page are opened to read their content and encryption
                 $records = $backups->forPage($page, $perPage)
@@ -111,9 +124,9 @@ class Backups extends Page implements HasTable
                 return new LengthAwarePaginator($records, $backups->count(), $perPage, $page);
             })
             ->columns([
-                TextColumn::make('path')->label(__('path'))->fontFamily(FontFamily::Mono),
+                TextColumn::make('path')->label(__('path'))->fontFamily(FontFamily::Mono)->sortable(),
                 TextColumn::make('disk')->label(__('storage'))->fontFamily(FontFamily::Mono),
-                TextColumn::make('date')->label(__('date'))->dateTime('j. F Y, H:i:s'),
+                TextColumn::make('date')->label(__('date'))->dateTime('j. F Y, H:i:s')->sortable(),
                 // Icons for database and files, grayed out and without tooltip if not contained
                 IconColumn::make('type')
                     ->label(__('content'))
@@ -129,7 +142,7 @@ class Backups extends Page implements HasTable
                     ->icon(fn(?bool $state) => $state ? 'tabler-lock' : 'tabler-lock-open')
                     ->color(fn(?bool $state) => $state ? 'success' : 'gray')
                     ->tooltip(fn(?bool $state) => $state === null ? null : __($state ? 'backupEncrypted' : 'backupUnencrypted')),
-                TextColumn::make('size')->label(__('size'))->badge(),
+                TextColumn::make('size')->label(__('size'))->badge()->sortable(),
             ])
             ->recordActions([
                 Action::make('download')
