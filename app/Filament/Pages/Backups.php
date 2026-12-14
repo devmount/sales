@@ -24,6 +24,7 @@ use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
+use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Filament\Widgets\StatsOverviewWidget\Stat;
 use Illuminate\Contracts\Support\Htmlable;
@@ -99,9 +100,20 @@ class Backups extends Page implements HasTable
                 int|string $recordsPerPage,
                 ?string $sortColumn,
                 ?string $sortDirection,
+                ?array $filters,
             ): LengthAwarePaginator {
+                $disk = $this->status()->backupDestination()->diskName();
                 // Newest first by default, as spatie lists them
                 $backups = $this->status()->backupDestination()->backups();
+                // Filtering opens all archives, unreadable ones are only listed without active filters
+                $type = $filters['type']['value'] ?? null;
+                $encrypted = $filters['encrypted']['value'] ?? null;
+                if (filled($type) || filled($encrypted)) {
+                    $backups = $backups->filter(function (Backup $backup) use ($disk, $type, $encrypted): bool {
+                        return (blank($type) || self::backupType($disk, $backup->path()) === $type)
+                            && (blank($encrypted) || self::isEncrypted($disk, $backup->path()) === ($encrypted === '1'));
+                    });
+                }
                 if ($sortColumn) {
                     $backups = $backups->sortBy(fn(Backup $backup) => match ($sortColumn) {
                         'path' => $backup->path(),
@@ -110,15 +122,15 @@ class Backups extends Page implements HasTable
                     }, descending: $sortDirection === 'desc');
                 }
                 $perPage = $recordsPerPage === 'all' ? max($backups->count(), 1) : (int) $recordsPerPage;
-                // Only archives of the current page are opened to read their content and encryption
+                // Without filters, only archives of the current page are opened to read their content and encryption
                 $records = $backups->forPage($page, $perPage)
                     ->mapWithKeys(fn(Backup $backup) => [$backup->path() => [
                         'path' => $backup->path(),
-                        'disk' => $this->status()->backupDestination()->diskName(),
+                        'disk' => $disk,
                         'date' => $backup->date(),
                         'size' => Format::humanReadableSize($backup->sizeInBytes()),
-                        'type' => self::backupType($this->status()->backupDestination()->diskName(), $backup->path()),
-                        'encrypted' => self::isEncrypted($this->status()->backupDestination()->diskName(), $backup->path()),
+                        'type' => self::backupType($disk, $backup->path()),
+                        'encrypted' => self::isEncrypted($disk, $backup->path()),
                     ]])
                     ->all();
                 return new LengthAwarePaginator($records, $backups->count(), $perPage, $page);
@@ -144,6 +156,17 @@ class Backups extends Page implements HasTable
                     ->tooltip(fn(?bool $state) => $state === null ? null : __($state ? 'backupEncrypted' : 'backupUnencrypted')),
                 TextColumn::make('size')->label(__('size'))->badge()->sortable(),
             ])
+            // Applied in records(), as the table has no query
+            ->filters([
+                SelectFilter::make('type')
+                    ->label(__('content'))
+                    ->options(array_map(fn(string $key) => __($key), self::TYPE_LABELS)),
+                SelectFilter::make('encrypted')
+                    ->label(__('encryption'))
+                    ->options(['1' => __('backupEncrypted'), '0' => __('backupUnencrypted')]),
+            ])
+            // Applied right away without an apply button
+            ->deferFilters(false)
             ->recordActions([
                 Action::make('download')
                     ->label('')

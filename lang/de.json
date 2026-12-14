@@ -118,6 +118,7 @@
     "email.template.contact.body": "<p>Hallo :Name,</p><p> </p><p>Beste Grüße<br>:Sender</p>",
     "email.template.invoicing.body.url": "Hallo,\n\nanbei die Rechnung für meine Tätigkeit im Projekt \":Title\".\n\nVielen Dank für die Zusammenarbeit und beste Grüße\n",
     "email.template.paymentReminder.body.url": "Hallo,\n\nich möchte daran erinnern, dass die vor einem Monat gestellte Rechnung :number noch zu begleichen ist. Für Fragen oder Unstimmigkeiten bin ich jederzeit per E-Mail erreichbar.\n\nVielen Dank für die Zusammenarbeit und beste Grüße\n",
+    "encryption": "Verschlüsselung",
     "entry": "Eintrag|Einträge",
     "estimate": "Schätzung|Schätzungen",
     "estimatedHours": "Geschätzte Stundenanzahl",

@@ -115,6 +115,39 @@ class BackupsPageTest extends TestCase
         $this->assertSame(array_reverse($expected), $test->instance()->getTableRecords()->keys()->all());
     }
 
+    public static function filters(): array
+    {
+        return [
+            'only db' => ['type', 'only-db', ['db']],
+            'only files' => ['type', 'only-files', ['files']],
+            'db and files' => ['type', 'db-and-files', []],
+            'encrypted' => ['encrypted', '1', ['db']],
+            'unencrypted' => ['encrypted', '0', ['files']],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('filters')]
+    public function it_filters_the_backups(string $filter, string $value, array $expected): void
+    {
+        $this->actingAs(User::factory()->create());
+        $paths = ['db' => $this->putBackup(1), 'files' => $this->putBackup(2), 'unreadable' => $this->putBackup(3)];
+        $zip = new ZipArchive();
+        $zip->open(Storage::disk('backups')->path($paths['db']), ZipArchive::CREATE | ZipArchive::OVERWRITE);
+        $zip->addFromString('db-dumps/mysql-sales.sql', 'content');
+        $zip->setEncryptionName('db-dumps/mysql-sales.sql', ZipArchive::EM_AES_256, 'secret');
+        $zip->close();
+        $zip->open(Storage::disk('backups')->path($paths['files']), ZipArchive::CREATE | ZipArchive::OVERWRITE);
+        $zip->addFromString('private/documents/invoice.pdf', 'content');
+        $zip->close();
+        $keys = fn($test) => $test->instance()->getTableRecords()->keys()->all();
+
+        $test = Livewire::test(Backups::class)->loadTable();
+        $this->assertSame(array_values($paths), $keys($test));
+        $test->filterTable($filter, $value);
+        $this->assertSame(array_map(fn(string $key) => $paths[$key], $expected), $keys($test));
+    }
+
     public static function backupContents(): array
     {
         return [
