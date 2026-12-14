@@ -24,27 +24,43 @@ class MysqlDumper extends DbDumper
             throw new RuntimeException("Unable to open $dumpFile for writing.");
         }
 
-        fwrite($file, "SET NAMES utf8mb4;\nSET FOREIGN_KEY_CHECKS=0;\n");
-        foreach ($db->getSchemaBuilder()->getTables($db->getDatabaseName()) as $table) {
-            $name = '`' . str_replace('`', '``', $table['name']) . '`';
-            $create = $db->selectOne("SHOW CREATE TABLE $name");
-            fwrite($file, "\nDROP TABLE IF EXISTS $name;\n" . $create->{'Create Table'} . ";\n");
+        // Read all tables at the same point in time, like mysqldump --single-transaction. Starting a transaction would
+        // commit an already open one, so in that case the dump reads within it.
+        $ownTransaction = $db->transactionLevel() === 0;
+        if ($ownTransaction) {
+            $db->unprepared('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
+            $db->unprepared('START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY');
+        }
+        try {
+            fwrite($file, "SET NAMES utf8mb4;\nSET FOREIGN_KEY_CHECKS=0;\n");
+            foreach ($db->getSchemaBuilder()->getTables($db->getDatabaseName()) as $table) {
+                $name = '`' . str_replace('`', '``', $table['name']) . '`';
+                $create = $db->selectOne("SHOW CREATE TABLE $name");
+                fwrite($file, "\nDROP TABLE IF EXISTS $name;\n" . $create->{'Create Table'} . ";\n");
 
-            // Write rows as multi-row INSERT statements, quoting escapes line breaks so each row stays on one line
-            $rows = [];
-            foreach ($db->table($table['name'])->cursor() as $row) {
-                $values = array_map(fn($value) => $value === null ? 'NULL' : $pdo->quote((string) $value), (array) $row);
-                $rows[] = '(' . implode(',', $values) . ')';
-                if (count($rows) === self::BATCH_SIZE) {
+                // Write rows as multi-row INSERT statements, quoting escapes line breaks so each row stays on one line
+                $rows = [];
+                foreach ($db->table($table['name'])->cursor() as $row) {
+                    $values = array_map(
+                        fn($value) => $value === null ? 'NULL' : $pdo->quote((string) $value),
+                        (array) $row,
+                    );
+                    $rows[] = '(' . implode(',', $values) . ')';
+                    if (count($rows) === self::BATCH_SIZE) {
+                        fwrite($file, "INSERT INTO $name VALUES " . implode(',', $rows) . ";\n");
+                        $rows = [];
+                    }
+                }
+                if ($rows) {
                     fwrite($file, "INSERT INTO $name VALUES " . implode(',', $rows) . ";\n");
-                    $rows = [];
                 }
             }
-            if ($rows) {
-                fwrite($file, "INSERT INTO $name VALUES " . implode(',', $rows) . ";\n");
+            fwrite($file, "\nSET FOREIGN_KEY_CHECKS=1;\n");
+        } finally {
+            if ($ownTransaction) {
+                $db->unprepared('COMMIT');
             }
+            fclose($file);
         }
-        fwrite($file, "\nSET FOREIGN_KEY_CHECKS=1;\n");
-        fclose($file);
     }
 }

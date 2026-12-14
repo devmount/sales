@@ -104,4 +104,37 @@ class MysqlDumperTest extends TestCase
 
         $this->assertEquals($expected, DB::table('dump_test')->orderBy('id')->get());
     }
+
+    #[Test]
+    public function it_dumps_all_tables_at_the_same_point_in_time(): void
+    {
+        // A second connection writes while the dump is running, right after the table structure was read
+        config(['database.connections.writer' => config('database.connections.' . config('database.default'))]);
+        $written = false;
+        DB::listen(function ($query) use (&$written) {
+            if (!$written && str_contains($query->sql, 'SHOW CREATE TABLE `dump_test`')) {
+                $written = true;
+                DB::connection('writer')->table('dump_test')->insert(['text' => 'written during dump']);
+            }
+        });
+
+        (new MysqlDumper())->dumpToFile($this->dumpFile);
+
+        $this->assertTrue($written);
+        $this->assertSame(1, DB::table('dump_test')->count());
+        $this->assertStringNotContainsString('written during dump', file_get_contents($this->dumpFile));
+    }
+
+    #[Test]
+    public function it_does_not_commit_an_open_transaction(): void
+    {
+        DB::beginTransaction();
+        DB::table('dump_test')->insert(['text' => 'uncommitted']);
+
+        (new MysqlDumper())->dumpToFile($this->dumpFile);
+        DB::rollBack();
+
+        $this->assertStringContainsString('uncommitted', file_get_contents($this->dumpFile));
+        $this->assertSame(0, DB::table('dump_test')->count());
+    }
 }
