@@ -49,6 +49,13 @@ class Backups extends Page implements HasTable
 {
     use InteractsWithTable;
 
+    // Translation keys of the backup types
+    private const TYPE_LABELS = [
+        'only-db' => 'backupOnlyDb',
+        'only-files' => 'backupOnlyFiles',
+        'db-and-files' => 'backupDbAndFiles',
+    ];
+
     protected static string|\BackedEnum|null $navigationIcon = 'tabler-database-export';
     protected static ?int $navigationSort = 100;
 
@@ -107,27 +114,15 @@ class Backups extends Page implements HasTable
                 TextColumn::make('path')->label(__('path'))->fontFamily(FontFamily::Mono),
                 TextColumn::make('disk')->label(__('storage'))->fontFamily(FontFamily::Mono),
                 TextColumn::make('date')->label(__('date'))->dateTime('j. F Y, H:i:s'),
-                // One icon per contained part, the tooltip names the whole content
+                // Icons for database and files, grayed out and without tooltip if not contained
                 IconColumn::make('type')
                     ->label(__('content'))
-                    ->state(fn(array $record) => match ($record['type']) {
-                        'only-db' => ['db'],
-                        // Hidden placeholder first, so files icons are aligned in all rows
-                        'only-files' => ['', 'files'],
-                        'db-and-files' => ['db', 'files'],
-                        default => [],
-                    })
-                    ->extraAttributes(fn(array $record) => $record['type'] === 'only-files'
-                        ? ['class' => 'backup-content-files-only']
-                        : [])
+                    ->state(fn(array $record) => $record['type'] ? ['db', 'files'] : [])
                     ->icon(fn(string $state) => $state === 'files' ? 'tabler-files' : 'tabler-database')
-                    ->color('gray')
-                    ->tooltip(fn(array $record) => match ($record['type']) {
-                        'only-db' => __('backupOnlyDb'),
-                        'only-files' => __('backupOnlyFiles'),
-                        'db-and-files' => __('backupDbAndFiles'),
-                        default => null,
-                    })
+                    ->color(fn(string $state, array $record) => self::contains($record['type'], $state) ? 'gray' : 'faded')
+                    ->tooltip(fn(string $state, array $record) => self::contains($record['type'], $state)
+                        ? __(self::TYPE_LABELS[$record['type']])
+                        : null)
                     ->placeholder('-'),
                 IconColumn::make('encrypted')
                     ->label('')
@@ -431,6 +426,14 @@ class Backups extends Page implements HasTable
             $hasFiles => 'only-files',
             default => null,
         };
+    }
+
+    /**
+     * Whether a backup of the given type contains the given part (db or files)
+     */
+    private static function contains(?string $type, string $part): bool
+    {
+        return $type === 'db-and-files' || $type === "only-$part";
     }
 
     /**

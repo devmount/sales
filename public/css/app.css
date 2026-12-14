@@ -237,7 +237,8 @@ textarea.position-limit {
     align-items: center;
 }
 
-/* Invisible placeholder icon of files only backups, keeps their files icon aligned with the other rows */
-.backup-content-files-only > :first-child {
-    visibility: hidden;
+/* Faded gray icons, used via ->color('faded') as Filament only adds the class for unknown colors */
+.fi-ta-icon .fi-icon.fi-color-faded {
+    color: var(--gray-400);
+    opacity: 0.25;
 }

@@ -115,7 +115,7 @@ class BackupsPageTest extends TestCase
     }
 
     #[Test]
-    public function it_aligns_the_files_icon_of_a_files_only_backup_with_a_hidden_placeholder(): void
+    public function it_grays_out_the_icon_of_a_part_not_contained_in_a_backup(): void
     {
         $this->actingAs(User::factory()->create());
         $path = $this->putBackup();
@@ -124,10 +124,15 @@ class BackupsPageTest extends TestCase
         $zip->addFromString('private/documents/invoice.pdf', 'content');
         $zip->close();
 
-        $html = Livewire::test(Backups::class)->loadTable()->html();
+        $page = Livewire::test(Backups::class)->loadTable()->instance();
+        $column = $page->getTable()->getColumn('type')->record($page->getTableRecords()->first());
 
-        $this->assertSame(1, preg_match('#backup-content-files-only[^>]*>(.*?)</div>#s', $html, $cell));
-        $this->assertSame(2, substr_count($cell[1], '<svg'));
+        $this->assertSame(['db', 'files'], $column->getState());
+        // Styled in app.css
+        $this->assertSame('faded', $column->getColor('db'));
+        $this->assertNull($column->getTooltip('db'));
+        $this->assertSame('gray', $column->getColor('files'));
+        $this->assertSame(__('backupOnlyFiles'), $column->getTooltip('files'));
     }
 
     public static function encryptionStates(): array
