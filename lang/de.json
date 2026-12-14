@@ -33,7 +33,6 @@
     "backupCreated": "Backup erstellt",
     "backupDbAndFiles": "DB & Dateien",
     "backupDeleted": "Backup gelöscht",
-    "backupDumpBinaryMissing": "Datenbank-Backup nicht möglich: :binary wurde auf dem Server nicht gefunden.",
     "backupFailed": "Backup fehlgeschlagen",
     "backupIssues": ":count Problem|:count Probleme",
     "backupOnlyDb": "Nur DB",

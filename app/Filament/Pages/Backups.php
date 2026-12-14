@@ -35,7 +35,6 @@ use Spatie\Backup\Config\MonitoredBackupsConfig;
 use Spatie\Backup\Helpers\Format;
 use Spatie\Backup\Tasks\Monitor\BackupDestinationStatus;
 use Spatie\Backup\Tasks\Monitor\BackupDestinationStatusFactory;
-use Symfony\Component\Process\ExecutableFinder;
 use Throwable;
 use ZipArchive;
 
@@ -198,19 +197,10 @@ class Backups extends Page implements HasTable
     }
 
     /**
-     * Queue a backup of the given type, unless the database dump binary needed for it is missing
+     * Queue a backup of the given type
      */
     public function create(string $type): void
     {
-        if ($type !== 'only-files' && ($binary = self::missingDumpBinary())) {
-            Notification::make()
-                ->title(__('backupDumpBinaryMissing', ['binary' => $binary]))
-                ->danger()
-                ->persistent()
-                ->send();
-            return;
-        }
-
         // With the sync queue the backup runs right away, so failures have to be caught here
         try {
             CreateBackup::dispatch(onlyDb: $type === 'only-db', onlyFiles: $type === 'only-files');
@@ -343,7 +333,7 @@ class Backups extends Page implements HasTable
     }
 
     /**
-     * Reasons why backups are unhealthy: failed spatie health checks, a missing dump binary or a missing password
+     * Reasons why backups are unhealthy: failed spatie health checks or a missing password
      */
     public function healthIssues(): array
     {
@@ -351,9 +341,6 @@ class Backups extends Page implements HasTable
         $issues = $status->isHealthy()
             ? []
             : $status->getHealthCheckFailures()->map(fn($failure) => $failure->exception()->getMessage())->all();
-        if ($binary = self::missingDumpBinary()) {
-            $issues[] = __('backupDumpBinaryMissing', ['binary' => $binary]);
-        }
         if (blank(config('backup.backup.password'))) {
             $issues[] = __('backupPasswordMissing');
         }
@@ -386,32 +373,5 @@ class Backups extends Page implements HasTable
             $hasFiles => 'only-files',
             default => null,
         };
-    }
-
-    /**
-     * Name of the dump binary of a backed up database connection that can't be found, null if all are available
-     */
-    public static function missingDumpBinary(): ?string
-    {
-        foreach (config('backup.backup.source.databases') as $name) {
-            $connection = config("database.connections.$name");
-            // Same binaries spatie/db-dumper uses, other drivers aren't checked
-            $binary = match ($connection['driver'] ?? null) {
-                'mysql' => 'mysqldump',
-                'mariadb' => 'mariadb-dump',
-                default => null,
-            };
-            if (!$binary) {
-                continue;
-            }
-            $path = $connection['dump']['dump_binary_path'] ?? null;
-            $found = $path
-                ? is_executable(rtrim($path, '/') . '/' . $binary)
-                : (new ExecutableFinder())->find($binary) !== null;
-            if (!$found) {
-                return $binary;
-            }
-        }
-        return null;
     }
 }

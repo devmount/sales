@@ -33,24 +33,6 @@ class BackupsPageTest extends TestCase
         return $path;
     }
 
-    /**
-     * Point the dump binary of the backed up database connection to a directory with or without a fake binary
-     */
-    private function withDumpBinary(bool $available): void
-    {
-        $directory = sys_get_temp_dir() . '/' . uniqid('dump-binary-') . '/';
-        if ($available) {
-            mkdir($directory);
-            touch($directory . 'mysqldump');
-            chmod($directory . 'mysqldump', 0755);
-        }
-        $connection = config('backup.backup.source.databases')[0];
-        config([
-            "database.connections.$connection.driver" => 'mysql',
-            "database.connections.$connection.dump.dump_binary_path" => $directory,
-        ]);
-    }
-
     protected function setUp(): void
     {
         parent::setUp();
@@ -130,7 +112,6 @@ class BackupsPageTest extends TestCase
     public function it_queues_a_backup_of_the_chosen_type(string $button, bool $onlyDb, bool $onlyFiles): void
     {
         Queue::fake();
-        $this->withDumpBinary(true);
         $this->actingAs(User::factory()->create());
         $type = ['onlyDb' => 'only-db', 'onlyFiles' => 'only-files', 'dbAndFiles' => 'db-and-files'][$button];
 
@@ -148,38 +129,11 @@ class BackupsPageTest extends TestCase
     public function it_notifies_about_a_failing_backup(): void
     {
         Artisan::shouldReceive('call')->once()->andReturn(1);
-        $this->withDumpBinary(true);
         $this->actingAs(User::factory()->create());
 
         Livewire::test(Backups::class)
             ->callAction('create', arguments: ['type' => 'db-and-files'])
             ->assertNotified(__('backupFailed'));
-    }
-
-    #[Test]
-    public function it_does_not_queue_a_database_backup_if_the_dump_binary_is_missing(): void
-    {
-        Queue::fake();
-        $this->withDumpBinary(false);
-        $this->actingAs(User::factory()->create());
-
-        Livewire::test(Backups::class)
-            ->callAction('create', arguments: ['type' => 'only-db'])
-            ->assertNotified(__('backupDumpBinaryMissing', ['binary' => 'mysqldump']));
-
-        Queue::assertNothingPushed();
-    }
-
-    #[Test]
-    public function it_still_queues_a_files_only_backup_if_the_dump_binary_is_missing(): void
-    {
-        Queue::fake();
-        $this->withDumpBinary(false);
-        $this->actingAs(User::factory()->create());
-
-        Livewire::test(Backups::class)->callAction('create', arguments: ['type' => 'only-files']);
-
-        Queue::assertPushed(CreateBackup::class);
     }
 
     #[Test]
@@ -210,10 +164,9 @@ class BackupsPageTest extends TestCase
     }
 
     #[Test]
-    public function it_is_healthy_with_a_recent_encrypted_backup_and_an_available_dump_binary(): void
+    public function it_is_healthy_with_a_recent_encrypted_backup(): void
     {
         $this->actingAs(User::factory()->create());
-        $this->withDumpBinary(true);
         $this->putBackup(1);
 
         $this->assertSame([], Livewire::test(Backups::class)->instance()->healthIssues());
@@ -223,7 +176,6 @@ class BackupsPageTest extends TestCase
     public function it_is_unhealthy_without_an_archive_password(): void
     {
         $this->actingAs(User::factory()->create());
-        $this->withDumpBinary(true);
         $this->putBackup(1);
         config(['backup.backup.password' => null]);
 
@@ -237,7 +189,6 @@ class BackupsPageTest extends TestCase
     public function it_is_unhealthy_if_the_newest_backup_is_too_old(): void
     {
         $this->actingAs(User::factory()->create());
-        $this->withDumpBinary(true);
         $this->putBackup(40);
 
         $this->assertCount(1, Livewire::test(Backups::class)->instance()->healthIssues());

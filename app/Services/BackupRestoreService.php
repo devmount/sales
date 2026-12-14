@@ -148,8 +148,8 @@ class BackupRestoreService
     }
 
     /**
-     * Replace the database with a mysqldump file, executed statement by statement to keep memory and packets small
-     * Splitting at lines ending with ";" is safe, as mysqldump escapes line breaks inside values
+     * Replace the database with an SQL dump, executed statement by statement to keep memory and packets small
+     * Splitting at lines ending with ";" is safe, as MysqlDumper and mysqldump escape line breaks inside values
      */
     private static function importDump(string $file): void
     {

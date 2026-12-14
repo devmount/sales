@@ -41,7 +41,6 @@ Prerequisites:
 
 - PHP 8.5+
 - PHP extensions: mbstring, zip, xml, curl, dom, intl, mysql
-- `mysqldump` (or `mariadb-dump` for the `mariadb` driver) for backups
 - Composer 2.5+
 
 ```bash
