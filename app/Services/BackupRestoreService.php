@@ -204,10 +204,14 @@ class BackupRestoreService
 
     /**
      * Replace the files of the storage disks with the extracted files, keeping temporary uploads and gitignore files
+     * Disks without a folder in the backup are kept unchanged
      */
     private static function restoreFiles(string $directory): void
     {
         foreach (self::FILE_DISKS as $disk => $folder) {
+            if (!File::isDirectory("$directory/$folder")) {
+                continue;
+            }
             $storage = Storage::disk($disk);
             foreach ($storage->files() as $file) {
                 if (!in_array($file, self::KEPT_FILES)) {
@@ -218,9 +222,6 @@ class BackupRestoreService
                 if (!in_array($subdirectory, self::KEPT_FILES)) {
                     $storage->deleteDirectory($subdirectory);
                 }
-            }
-            if (!File::isDirectory("$directory/$folder")) {
-                continue;
             }
             foreach (File::allFiles("$directory/$folder", true) as $file) {
                 $stream = fopen($file->getPathname(), 'r');

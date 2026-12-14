@@ -166,6 +166,18 @@ class BackupRestoreServiceTest extends TestCase
     }
 
     #[Test]
+    public function it_keeps_a_disk_without_folder_in_the_backup(): void
+    {
+        $this->mockRestore();
+        Storage::disk('public')->put('signature.png', 'current signature');
+
+        BackupRestoreService::restore($this->putArchive(['private/documents/new.pdf' => 'new document']), null);
+
+        Storage::disk('public')->assertExists('signature.png');
+        $this->assertSame('new document', Storage::disk('local')->get('documents/new.pdf'));
+    }
+
+    #[Test]
     public function it_rejects_a_backup_without_dump_and_files_without_changing_anything(): void
     {
         $this->mockRestore();
