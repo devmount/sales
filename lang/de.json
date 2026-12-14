@@ -33,6 +33,7 @@
     "backupCreated": "Backup erstellt",
     "backupDbAndFiles": "DB & Dateien",
     "backupDeleted": "Backup gelöscht",
+    "backupEncrypt": "Mit hinterlegtem Passwort verschlüsseln",
     "backupEncrypted": "Mit Passwort verschlüsselt",
     "backupFailed": "Backup fehlgeschlagen",
     "backupIssues": ":count Problem|:count Probleme",

@@ -16,6 +16,7 @@ use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use RuntimeException;
+use Spatie\Backup\Config\Config;
 use Tests\TestCase;
 use ZipArchive;
 
@@ -165,8 +166,53 @@ class BackupsPageTest extends TestCase
 
         Queue::assertPushed(
             CreateBackup::class,
-            fn(CreateBackup $job) => $job->onlyDb === $onlyDb && $job->onlyFiles === $onlyFiles,
+            fn(CreateBackup $job) => $job->onlyDb === $onlyDb && $job->onlyFiles === $onlyFiles && $job->encrypt,
         );
+    }
+
+    #[Test]
+    public function it_queues_an_unencrypted_backup_if_encryption_is_disabled(): void
+    {
+        Queue::fake();
+        $this->actingAs(User::factory()->create());
+
+        Livewire::test(Backups::class)
+            ->callAction('create', data: ['encrypt' => false], arguments: ['type' => 'only-db']);
+
+        Queue::assertPushed(CreateBackup::class, fn(CreateBackup $job) => !$job->encrypt);
+    }
+
+    #[Test]
+    public function it_shows_the_encryption_toggle_only_with_a_password(): void
+    {
+        $this->actingAs(User::factory()->create());
+        Livewire::test(Backups::class)
+            ->mountAction('create')
+            ->assertFormFieldVisible('encrypt');
+
+        config(['backup.backup.password' => null]);
+        Livewire::test(Backups::class)
+            ->mountAction('create')
+            ->assertFormFieldHidden('encrypt');
+    }
+
+    #[Test]
+    public function it_creates_an_encrypted_or_unencrypted_backup_and_keeps_the_password(): void
+    {
+        // Resolve spatie's config first, as a previous backup in the same request or worker would
+        app(Config::class);
+
+        (new CreateBackup(onlyDb: true, encrypt: false))->handle();
+        $this->assertSame('secret', config('backup.backup.password'));
+        // Archive names have a precision of seconds
+        $this->travel(1)->seconds();
+        (new CreateBackup(onlyDb: true))->handle();
+
+        $backups = Storage::disk('backups')->allFiles(config('backup.backup.name'));
+        sort($backups);
+        $this->assertCount(2, $backups);
+        $this->assertFalse(Backups::isEncrypted('backups', $backups[0]));
+        $this->assertTrue(Backups::isEncrypted('backups', $backups[1]));
     }
 
     #[Test]

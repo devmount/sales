@@ -192,6 +192,13 @@ class Backups extends Page implements HasTable
                 ->modalWidth(Width::Large)
                 ->modalSubmitAction(false)
                 ->modalCancelAction(false)
+                ->schema([
+                    // Without a password there is nothing to choose, backups are unencrypted anyway
+                    Toggle::make('encrypt')
+                        ->label(__('backupEncrypt'))
+                        ->default(true)
+                        ->visible(fn() => filled(config('backup.backup.password'))),
+                ])
                 ->modalFooterActions(fn(Action $action) => [
                     $action->makeModalSubmitAction('onlyDb', ['type' => 'only-db'])->label(__('backupOnlyDb')),
                     $action->makeModalSubmitAction('onlyFiles', ['type' => 'only-files'])->label(__('backupOnlyFiles')),
@@ -199,18 +206,25 @@ class Backups extends Page implements HasTable
                         ->label(__('backupDbAndFiles'))
                         ->color('primary'),
                 ])
-                ->action(fn(array $arguments) => $this->create($arguments['type'] ?? 'db-and-files')),
+                ->action(fn(array $arguments, array $data) => $this->create(
+                    $arguments['type'] ?? 'db-and-files',
+                    $data['encrypt'] ?? true,
+                )),
         ];
     }
 
     /**
-     * Queue a backup of the given type
+     * Queue a backup of the given type, optionally without encryption
      */
-    public function create(string $type): void
+    public function create(string $type, bool $encrypt = true): void
     {
         // With the sync queue the backup runs right away, so failures have to be caught here
         try {
-            CreateBackup::dispatch(onlyDb: $type === 'only-db', onlyFiles: $type === 'only-files');
+            CreateBackup::dispatch(
+                onlyDb: $type === 'only-db',
+                onlyFiles: $type === 'only-files',
+                encrypt: $encrypt,
+            );
         } catch (Throwable $e) {
             report($e);
             Notification::make()->title(__('backupFailed'))->danger()->send();
